@@ -2,7 +2,7 @@
 
 ## 1.0.0 — 2026-12-12
 
-First release.
+First release, published through JitPack as `com.github.Fery123321.loupe:loupe` and `com.github.Fery123321.loupe:loupe-noop`.
 
 - Network inspector: list, search, filters, detail (headers/body/images/gzip), cURL, HAR 1.2.
 - Header and body redaction (JSON, escaped JSON, forms); secret header names are also redacted in bodies.

@@ -48,7 +48,7 @@ Make sure release uses `loupe-noop`:
 
 ```bash
 ./gradlew :app:dependencies --configuration releaseRuntimeClasspath | grep loupe
-# must show: io.loupe:loupe-noop
+# must show: com.github.Fery123321.loupe:loupe-noop
 ```
 
 Then check the APK (see [Integration](02-integration.md#making-sure-loupe-doesnt-ship-in-release)).

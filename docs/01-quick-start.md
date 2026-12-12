@@ -6,17 +6,28 @@ Goal: Loupe running in your app's debug build, with the network inspector and lo
 
 Pick **one** source.
 
-**A. From Maven (internal repository or `mavenLocal()`)**
+**A. From JitPack (recommended)**
 
 ```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven("https://jitpack.io")
+    }
+}
+
 // app/build.gradle.kts
 dependencies {
-    debugImplementation("io.loupe:loupe:1.0.0")
-    releaseImplementation("io.loupe:loupe-noop:1.0.0")
+    debugImplementation("com.github.Fery123321.loupe:loupe:1.0.0")
+    releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.0")
 }
 ```
 
-To try it locally, run `./gradlew publishToMavenLocal` in the Loupe repository, then add `mavenLocal()` to `repositories` in `settings.gradle.kts`.
+Older projects that declare repositories in the root `build.gradle(.kts)` add `maven("https://jitpack.io")` under `allprojects { repositories { … } }` instead.
+
+To try an unreleased change locally, run `./gradlew publishToMavenLocal` in the Loupe repository and add `mavenLocal()` to `repositories`.
 
 **B. As modules in your repository**
 

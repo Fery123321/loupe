@@ -47,11 +47,11 @@ dependencies {
     testImplementation("com.jakewharton.timber:timber:4.7.1")
 }
 
-// ./gradlew publishToMavenLocal  →  io.loupe:loupe:<version>
+// ./gradlew publishToMavenLocal  →  com.github.Fery123321.loupe:loupe:<version>
 publishing {
     publications {
         register<MavenPublication>("release") {
-            groupId = "io.loupe"
+            groupId = rootProject.group.toString()
             artifactId = "loupe"
             version = rootProject.version.toString()
             afterEvaluate { from(components["release"]) }

@@ -19,8 +19,8 @@ Loupe brings these dependencies (debug builds only): AndroidX Core, Activity Com
 
 ```kotlin
 dependencies {
-    debugImplementation("io.loupe:loupe:1.0.0")
-    releaseImplementation("io.loupe:loupe-noop:1.0.0")
+    debugImplementation("com.github.Fery123321.loupe:loupe:1.0.0")
+    releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.0")
 }
 ```
 
@@ -35,9 +35,9 @@ android {
     }
 }
 dependencies {
-    debugImplementation("io.loupe:loupe:1.0.0")
-    "stagingImplementation"("io.loupe:loupe:1.0.0")     // QA tests the staging build
-    releaseImplementation("io.loupe:loupe-noop:1.0.0")
+    debugImplementation("com.github.Fery123321.loupe:loupe:1.0.0")
+    "stagingImplementation"("com.github.Fery123321.loupe:loupe:1.0.0")     // QA tests the staging build
+    releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.0")
 }
 ```
 
@@ -51,8 +51,8 @@ For flavors, use the combined configuration name, for example `"qaDebugImplement
 [versions]
 loupe = "1.0.0"
 [libraries]
-loupe = { module = "io.loupe:loupe", version.ref = "loupe" }
-loupe-noop = { module = "io.loupe:loupe-noop", version.ref = "loupe" }
+loupe = { module = "com.github.Fery123321.loupe:loupe", version.ref = "loupe" }
+loupe-noop = { module = "com.github.Fery123321.loupe:loupe-noop", version.ref = "loupe" }
 ```
 
 ```kotlin
@@ -66,12 +66,12 @@ Any module that calls `Loupe.*` (for example a `:core:network` module that build
 
 ```kotlin
 // :core:network/build.gradle.kts
-dependencies { compileOnly("io.loupe:loupe-noop:1.0.0") }
+dependencies { compileOnly("com.github.Fery123321.loupe:loupe-noop:1.0.0") }
 
 // :app/build.gradle.kts
 dependencies {
-    debugImplementation("io.loupe:loupe:1.0.0")
-    releaseImplementation("io.loupe:loupe-noop:1.0.0")
+    debugImplementation("com.github.Fery123321.loupe:loupe:1.0.0")
+    releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.0")
 }
 ```
 

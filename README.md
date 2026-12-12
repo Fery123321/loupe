@@ -3,9 +3,18 @@
 **One Android debugging tool for QA and developers**: network inspector, network simulator and mocks, logs, timeline, annotated screenshots, screen recording, crash reports, a developer panel, and **one-tap bug reports** in a single ZIP. Inspired by [Chucker](https://github.com/ChuckerTeam/chucker) and [Beagle](https://github.com/pandulapeter/beagle).
 
 ```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven("https://jitpack.io")
+    }
+}
+
 // build.gradle.kts (app)
-debugImplementation("io.loupe:loupe:1.0.0")
-releaseImplementation("io.loupe:loupe-noop:1.0.0")
+debugImplementation("com.github.Fery123321.loupe:loupe:1.0.0")
+releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.0")
 
 // Application.onCreate()
 Loupe.install(this)
@@ -16,7 +25,7 @@ OkHttpClient.Builder().addInterceptor(LoupeInterceptor()).build()
 
 ![Loupe: home, network, bug report, crash](docs/img/overview.png)
 
-Three lines and you're done. No `if (BuildConfig.DEBUG)`, no overlay permission, no changes to your Activities.
+Three lines (plus the JitPack repository) and you're done. No `if (BuildConfig.DEBUG)`, no overlay permission, no changes to your Activities.
 
 ---
 
@@ -92,10 +101,14 @@ docs/           documentation
 ./gradlew :loupe:testDebugUnitTest      # 24 unit tests (Robolectric + MockWebServer)
 ./gradlew :sample:installDebug          # sample app with Loupe
 ./gradlew :sample:installRelease        # sample app with the no-op
-./gradlew publishToMavenLocal           # io.loupe:loupe:1.0.0 and io.loupe:loupe-noop:1.0.0
+./gradlew publishToMavenLocal           # com.github.Fery123321.loupe:loupe(-noop):1.0.0 in ~/.m2
 ```
 
 Requires JDK 17 and Android SDK 36.
+
+## Releasing
+
+Loupe is published through [JitPack](https://jitpack.io/#Fery123321/loupe). Push a git tag (for example `1.0.1`) and JitPack builds the version the first time someone asks for it, using [`jitpack.yml`](jitpack.yml). The tag becomes the version: `com.github.Fery123321.loupe:loupe:1.0.1`.
 
 ## Acknowledgements
 

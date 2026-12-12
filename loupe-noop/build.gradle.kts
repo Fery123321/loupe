@@ -25,11 +25,11 @@ dependencies {
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
 }
 
-// ./gradlew publishToMavenLocal  →  io.loupe:loupe-noop:<version>
+// ./gradlew publishToMavenLocal  →  com.github.Fery123321.loupe:loupe-noop:<version>
 publishing {
     publications {
         register<MavenPublication>("release") {
-            groupId = "io.loupe"
+            groupId = rootProject.group.toString()
             artifactId = "loupe-noop"
             version = rootProject.version.toString()
             afterEvaluate { from(components["release"]) }

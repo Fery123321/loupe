@@ -4,7 +4,7 @@
 
 | Chucker | Loupe |
 |---|---|
-| `debugImplementation("com.github.chuckerteam.chucker:library")` + `releaseImplementation(...library-no-op)` | `debugImplementation("io.loupe:loupe")` + `releaseImplementation("io.loupe:loupe-noop")` |
+| `debugImplementation("com.github.chuckerteam.chucker:library")` + `releaseImplementation(...library-no-op)` | `debugImplementation("com.github.Fery123321.loupe:loupe")` + `releaseImplementation("com.github.Fery123321.loupe:loupe-noop")` |
 | `ChuckerInterceptor.Builder(context).collector(...).redactHeaders("Auth").build()` | `LoupeInterceptor()` (configured through `LoupeConfig`) |
 | `.redactHeaders(...)` | `LoupeConfig(redactHeaders = ...)`, plus body redaction with `redactBodyKeys` |
 | `.maxContentLength(...)` | `LoupeConfig(maxBodyBytes = ...)` |
