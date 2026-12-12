@@ -1,6 +1,6 @@
 # Loupe
 
-**One Android debugging tool for QA and developers**: network inspector, network simulator and mocks, logs, timeline, annotated screenshots, screen recording, crash reports, a developer panel, and **one-tap bug reports** in a single ZIP. Built to replace the Chucker + Beagle combination.
+**One Android debugging tool for QA and developers**: network inspector, network simulator and mocks, logs, timeline, annotated screenshots, screen recording, crash reports, a developer panel, and **one-tap bug reports** in a single ZIP. Inspired by [Chucker](https://github.com/ChuckerTeam/chucker) and [Beagle](https://github.com/pandulapeter/beagle).
 
 ```kotlin
 // build.gradle.kts (app)
@@ -96,3 +96,7 @@ docs/           documentation
 ```
 
 Requires JDK 17 and Android SDK 36.
+
+## Acknowledgements
+
+Loupe is inspired by [Chucker](https://github.com/ChuckerTeam/chucker), the go-to HTTP inspector for Android, and [Beagle](https://github.com/pandulapeter/beagle), which showed how much a well-organised debug menu helps QA. Both are great projects; Loupe builds on their ideas and adds what we needed most for QA bug reports.
