@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="loupe_add_launcher_icon">true</bool>
+    <string name="loupe_launcher_label">Loupe</string>
+    <style name="Loupe.Theme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+</resources>

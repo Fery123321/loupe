@@ -1,0 +1,107 @@
+package io.loupe.internal
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+internal object Format {
+    private val timeFmt = ThreadLocal.withInitial { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
+    private val dateTimeFmt = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US) }
+    private val fileFmt = ThreadLocal.withInitial { SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US) }
+
+    fun time(ms: Long): String = timeFmt.get()!!.format(Date(ms))
+    fun dateTime(ms: Long): String = dateTimeFmt.get()!!.format(Date(ms))
+    fun fileStamp(ms: Long = System.currentTimeMillis()): String = fileFmt.get()!!.format(Date(ms))
+
+    fun bytes(n: Long): String = when {
+        n < 1024 -> "$n B"
+        n < 1024 * 1024 -> String.format(Locale.US, "%.1f KB", n / 1024.0)
+        else -> String.format(Locale.US, "%.1f MB", n / (1024.0 * 1024))
+    }
+
+    fun duration(ms: Long?): String = when {
+        ms == null -> "…"
+        ms < 1000 -> "$ms ms"
+        else -> String.format(Locale.US, "%.2f s", ms / 1000.0)
+    }
+
+    /** Pretty-prints JSON; returns the input unchanged when it is not JSON. */
+    fun prettyJson(text: String): String {
+        val t = text.trim()
+        return try {
+            when {
+                t.startsWith("{") -> JSONObject(t).toString(2)
+                t.startsWith("[") -> JSONArray(t).toString(2)
+                else -> text
+            }.replace("\\/", "/")
+        } catch (_: Exception) {
+            text
+        }
+    }
+
+    fun isTextContentType(contentType: String?): Boolean {
+        if (contentType == null) return false
+        val ct = contentType.lowercase()
+        return ct.startsWith("text/") || "json" in ct || "xml" in ct || "javascript" in ct ||
+            "x-www-form-urlencoded" in ct || "graphql" in ct || "html" in ct
+    }
+
+    /** cURL command that reproduces the request (redacted values stay redacted). */
+    fun curl(t: HttpTransaction): String = buildString {
+        append("curl -X ").append(t.method).append(" '").append(t.url.replace("'", "'\\''")).append('\'')
+        t.requestHeaders.forEach { (k, v) -> append(" \\\n  -H '").append(k).append(": ").append(v.replace("'", "'\\''")).append('\'') }
+        t.requestBody?.takeIf { it.isNotEmpty() && !it.startsWith("(") }?.let {
+            append(" \\\n  --data-raw '").append(it.replace("'", "'\\''")).append('\'')
+        }
+    }
+
+    /** Plain-text dump of one transaction, for sharing. */
+    fun transactionText(t: HttpTransaction): String = buildString {
+        appendLine("${t.method} ${t.url}")
+        appendLine("Status: ${t.error ?: "${t.responseCode} ${t.responseMessage.orEmpty()}"}")
+        appendLine("Started: ${dateTime(t.startedAt)}   Duration: ${duration(t.durationMs)}")
+        t.mockedBy?.let { appendLine("Mocked by Loupe rule: $it") }
+        t.simulated?.let { appendLine("Simulated: $it") }
+        appendLine()
+        appendLine("---- Request headers ----")
+        t.requestHeaders.forEach { (k, v) -> appendLine("$k: $v") }
+        t.requestBody?.let { appendLine(); appendLine("---- Request body ----"); appendLine(prettyJson(it)) }
+        appendLine()
+        appendLine("---- Response headers ----")
+        t.responseHeaders.forEach { (k, v) -> appendLine("$k: $v") }
+        t.responseBody?.let { appendLine(); appendLine("---- Response body ----"); appendLine(prettyJson(it)) }
+    }
+}
+
+/** Removes secrets before anything is stored, shown or exported. The real request is not changed. */
+internal class Redactor(headers: Set<String>, bodyKeys: Set<String>) {
+    private val headerNames = headers.map { it.lowercase() }.toSet()
+    // Header names are body keys too: many APIs echo headers or return tokens in JSON.
+    private val allBodyKeys = (bodyKeys + headers).map { it.lowercase() }.toSet()
+    private val jsonPatterns = allBodyKeys.map { key ->
+        Regex("(\"" + Regex.escape(key) + "\"\\s*:\\s*)(\"(?:[^\"\\\\]|\\\\.)*\"|-?\\d+(?:\\.\\d+)?|true|false|null)", RegexOption.IGNORE_CASE)
+    }
+    // JSON embedded as a string inside JSON: {"data":"{\"password\":\"x\"}"}
+    private val escapedJsonPatterns = allBodyKeys.map { key ->
+        Regex("(\\\\\"" + Regex.escape(key) + "\\\\\"\\s*:\\s*)(\\\\\"[^\"]*?\\\\\"|-?\\d+(?:\\.\\d+)?|true|false|null)", RegexOption.IGNORE_CASE)
+    }
+    private val formPatterns = bodyKeys.map { key ->
+        Regex("(^|&)(" + Regex.escape(key) + ")=([^&]*)", RegexOption.IGNORE_CASE)
+    }
+
+    fun header(name: String, value: String): String = if (name.lowercase() in headerNames) MASK else value
+
+    fun body(text: String): String {
+        var out = text
+        jsonPatterns.forEach { p -> out = p.replace(out) { m -> m.groupValues[1] + "\"$MASK\"" } }
+        escapedJsonPatterns.forEach { p -> out = p.replace(out) { m -> m.groupValues[1] + "\\\"$MASK\\\"" } }
+        formPatterns.forEach { p -> out = p.replace(out) { m -> m.groupValues[1] + m.groupValues[2] + "=" + MASK } }
+        return out
+    }
+
+    companion object {
+        const val MASK = "•••"
+    }
+}
