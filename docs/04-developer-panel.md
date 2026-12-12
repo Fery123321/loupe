@@ -1,10 +1,10 @@
 # 4. Developer panel
 
-Developer panel adalah tempat QA mengubah perilaku aplikasi **tanpa build ulang**: ganti environment backend, nyalakan feature flag, login sebagai user tertentu, atau memicu kondisi langka.
+The developer panel is where QA changes how the app behaves **without a new build**: switch the backend environment, turn on a feature flag, log in as a specific user, or trigger rare conditions.
 
-## Konsep
+## Concept
 
-Setiap item dideklarasikan sekali dan mengembalikan `LoupeValue<T>`:
+Each item is declared once and returns a `LoupeValue<T>`:
 
 ```kotlin
 object DebugSettings {
@@ -19,48 +19,48 @@ object DebugSettings {
     val newCheckout = Loupe.toggle("new_checkout", "New checkout flow", default = false, section = "Feature flags")
 }
 
-// di mana saja:
+// anywhere:
 if (DebugSettings.newCheckout.value) showNewCheckout() else showOldCheckout()
 ```
 
-- Nilai **tersimpan** dan bertahan setelah restart.
-- Di **release build** (no-op), `.value` selalu mengembalikan `default`. Jadi `default` harus berupa nilai production yang benar.
-- `key` harus unik dan stabil. Mengganti `key` sama dengan membuat item baru.
-- Deklarasi bisa dilakukan sebelum atau sesudah `Loupe.install`.
-- Memanggil fungsi dengan `key` yang sama dua kali mengembalikan objek yang sama.
+- Values are **saved** and survive restarts.
+- In **release builds** (no-op), `.value` always returns `default`. So `default` must be the correct production value.
+- `key` must be unique and stable. Changing a `key` creates a new item.
+- Items can be declared before or after `Loupe.install`.
+- Calling a function twice with the same `key` returns the same object.
 
-## Jenis item
+## Item types
 
-| Fungsi | Tipe | UI | Contoh |
+| Function | Type | UI | Example |
 |---|---|---|---|
 | `toggle(key, title, default=false, section, description, requiresRestart)` | `Boolean` | Switch | Feature flag, "Premium user" |
-| `choice(key, title, options, default=options.first(), …)` | `String` | Radio button | Environment, bahasa, varian A/B |
-| `text(key, title, default="", …)` | `String` | Kolom teks + tombol Save | User id, base URL kustom, promo code |
-| `slider(key, title, range, default=range.first, …, unit="")` | `Int` | Slider | Ukuran halaman, timeout, jumlah item |
-| `action(title, section, description) { … }` | – | Tombol | "Expire token", "Clear cache", "Trigger sync" |
-| `info(title, section) { "nilai" }` | – | Baris baca saja | Git SHA, user yang login, FCM token |
+| `choice(key, title, options, default=options.first(), …)` | `String` | Radio buttons | Environment, language, A/B variant |
+| `text(key, title, default="", …)` | `String` | Text field + Save button | User id, custom base URL, promo code |
+| `slider(key, title, range, default=range.first, …, unit="")` | `Int` | Slider | Page size, timeout, item count |
+| `action(title, section, description) { … }` | – | Button | "Expire token", "Clear cache", "Trigger sync" |
+| `info(title, section) { "value" }` | – | Read-only row | Git SHA, logged-in user, FCM token |
 
-`section` mengelompokkan item (default `"General"`). Urutan tampil mengikuti urutan deklarasi.
+`section` groups items (default `"General"`). Items appear in declaration order.
 
-## Membaca dan mengamati nilai
+## Reading and observing values
 
 ```kotlin
-val v = DebugSettings.environment.value          // baca langsung, aman dari thread mana pun
+val v = DebugSettings.environment.value          // read directly, safe from any thread
 
-lifecycleScope.launch {                          // reaktif
+lifecycleScope.launch {                          // reactive
     DebugSettings.newCheckout.flow.collect { enabled -> render(enabled) }
 }
 
-DebugSettings.environment.set("Production")      // ubah dari kode (ikut tersimpan)
+DebugSettings.environment.set("Production")      // change from code (also saved)
 ```
 
-Di Compose: `val enabled by DebugSettings.newCheckout.flow.collectAsState()`.
+In Compose: `val enabled by DebugSettings.newCheckout.flow.collectAsState()`.
 
 ## `requiresRestart`
 
-Untuk nilai yang hanya dibaca saat start (base URL, DI graph), set `requiresRestart = true`. Saat QA mengubahnya, Loupe menampilkan snackbar **"applies after a restart · Restart now"**. Tombol itu me-restart aplikasi dengan bersih.
+For values that are only read at startup (base URL, DI graph), set `requiresRestart = true`. When QA changes one, Loupe shows a **"applies after a restart · Restart now"** snackbar. The button restarts the app cleanly.
 
-Contoh pola base URL:
+Example base URL pattern:
 
 ```kotlin
 val baseUrl = when (DebugSettings.environment.value) {
@@ -70,36 +70,36 @@ val baseUrl = when (DebugSettings.environment.value) {
 }
 ```
 
-## Action
+## Actions
 
 ```kotlin
-Loupe.action("Expire access token", section = "Account", description = "Request berikutnya mendapat 401") {
+Loupe.action("Expire access token", section = "Account", description = "The next request gets a 401") {
     tokenStore.accessToken = "expired"
-    Loupe.event("Token di-expire dari Loupe")
+    Loupe.event("Token expired from Loupe")
 }
 ```
 
-Action berjalan di main thread. Jika melempar exception, Loupe menampilkan toast `"<title> failed: …"` dan aplikasi **tidak** crash. Untuk pekerjaan berat, jalankan coroutine di dalamnya.
+Actions run on the main thread. If one throws, Loupe shows a `"<title> failed: …"` toast and the app does **not** crash. For heavy work, launch a coroutine inside it.
 
 ## Info
 
 ```kotlin
 Loupe.info("Git SHA", section = "Build") { BuildConfig.GIT_SHA }
-Loupe.info("User", section = "Account") { session.user?.email ?: "(belum login)" }
+Loupe.info("User", section = "Account") { session.user?.email ?: "(not logged in)" }
 ```
 
-Lambda dievaluasi setiap kali panel ditampilkan.
+The lambda is evaluated every time the panel is shown.
 
-## Yang ikut ke bug report
+## What goes into bug reports
 
-Semua nilai toggle/choice/text/slider ikut tercantum di `device.txt` pada bug report, sehingga developer tahu konfigurasi apa yang dipakai QA saat menemukan bug.
+Every toggle/choice/text/slider value is listed in the bug report's `device.txt`, so developers know which configuration QA was using when they found the bug.
 
 ## Reset
 
-Tombol ⟳ di pojok kanan atas panel mengembalikan semua nilai ke default (dengan konfirmasi).
+The ⟳ button in the panel's top-right corner resets every value to its default (after a confirmation).
 
 ## Tips
 
-- Kumpulkan semua deklarasi dalam satu `object DebugSettings` agar mudah ditemukan.
-- Panggil `DebugSettings.register()` (atau sentuh object-nya) di `Application.onCreate()` agar item muncul di panel meskipun layar yang memakainya belum dibuka.
-- Jangan simpan rahasia di `text()`: nilainya tercantum di bug report.
+- Keep all declarations in one `object DebugSettings` so they're easy to find.
+- Call `DebugSettings.register()` (or touch the object) in `Application.onCreate()` so the items appear in the panel even before the screen that uses them has been opened.
+- Don't store secrets in `text()`: the values are listed in bug reports.

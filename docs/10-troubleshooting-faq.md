@@ -1,86 +1,86 @@
-# 10. Troubleshooting dan FAQ
+# 10. Troubleshooting and FAQ
 
-## Bubble tidak muncul
+## The bubble doesn't appear
 
-| Penyebab | Solusi |
+| Cause | Fix |
 |---|---|
-| `Loupe.install` tidak dipanggil, atau `Application` tidak terdaftar di manifest | Cek `android:name` di `<application>` |
-| Build memakai `loupe-noop` | Cek `Loupe.isEnabled`, atau jalankan `./gradlew :app:dependencies --configuration debugRuntimeClasspath \| grep loupe` |
-| `showBubble = false` | Ubah config |
-| Disembunyikan dari Tools | Restart aplikasi |
-| Activity full-screen imersif atau window kecil (dialog activity) | Bubble mungkin tertutup atau berada di luar area. Gunakan notifikasi, ikon launcher, atau shake. |
+| `Loupe.install` isn't called, or the `Application` isn't registered in the manifest | Check `android:name` on `<application>` |
+| The build uses `loupe-noop` | Check `Loupe.isEnabled`, or run `./gradlew :app:dependencies --configuration debugRuntimeClasspath \| grep loupe` |
+| `showBubble = false` | Change the config |
+| Hidden from Tools | Restart the app |
+| Immersive full-screen Activity or a small window (dialog activity) | The bubble may be covered or out of bounds. Use the notification, launcher icon or shake. |
 
-## Notifikasi tidak muncul
+## The notification doesn't appear
 
-Android 13+ butuh izin notifikasi. Buka Loupe lalu tap **Allow** di banner, atau aktifkan di pengaturan aplikasi. Untuk otomasi/CI: `adb shell pm grant <package> android.permission.POST_NOTIFICATIONS`.
+Android 13+ needs the notification permission. Open Loupe and tap **Allow** on the banner, or turn it on in the app's settings. For automation/CI: `adb shell pm grant <package> android.permission.POST_NOTIFICATIONS`.
 
-## Request tidak tercatat
+## Requests aren't recorded
 
-- Interceptor dipasang dengan `addNetworkInterceptor`? Ganti ke `addInterceptor`.
-- Ada lebih dari satu `OkHttpClient`? Pasang di semuanya, atau buat dari satu builder bersama (`baseClient.newBuilder()`).
-- Library pihak ketiga membuat client sendiri (SDK pembayaran, analitik). Lewat jalur itu tidak bisa dicatat.
-- WebView, `HttpURLConnection`, Cronet, dan gRPC tidak didukung.
+- Was the interceptor added with `addNetworkInterceptor`? Switch to `addInterceptor`.
+- More than one `OkHttpClient`? Add it to all of them, or build them from one shared builder (`baseClient.newBuilder()`).
+- A third-party library builds its own client (payment or analytics SDKs). Requests through that path can't be recorded.
+- WebView, `HttpURLConnection`, Cronet and gRPC aren't supported.
 
-## Header Authorization tidak terlihat
+## The Authorization header isn't visible
 
-Interceptor Loupe dipasang **sebelum** interceptor auth. Pindahkan Loupe ke paling akhir. (Nilainya memang tampil `•••`, tetapi nama headernya harus terlihat.)
+Loupe's interceptor was added **before** the auth interceptor. Move Loupe to the end. (The value is shown as `•••`, but the header name should be visible.)
 
-## Mock tidak bekerja
+## A mock doesn't work
 
-- Pastikan switch mock **aktif** dan bubble **oranye**.
-- `URL contains` peka huruf besar/kecil, dan method harus cocok (atau `ANY`).
-- Ada mock lain di atasnya yang juga cocok? Yang pertama menang.
-- Aplikasi memakai cache HTTP? Response dari cache OkHttp tetap melewati application interceptor, jadi seharusnya tetap kena mock. Jika aplikasi punya cache sendiri di atas OkHttp (Room, memori), bersihkan dulu.
+- Make sure the mock's switch is **on** and the bubble is **orange**.
+- `URL contains` is case-sensitive, and the method must match (or be `ANY`).
+- Is there another matching mock above it? The first one wins.
+- Does the app use an HTTP cache? Responses from OkHttp's cache still pass through application interceptors, so they should still be mocked. If the app has its own cache on top of OkHttp (Room, memory), clear it first.
 
-## Screenshot hitam atau kosong
+## Black or empty screenshot
 
-- Layar memakai `FLAG_SECURE`. Ini disengaja Android.
-- Konten SurfaceView/video/peta bisa tampil hitam di beberapa perangkat lama (API < 26 memakai fallback `View.draw`).
+- The screen uses `FLAG_SECURE`. That's intended by Android.
+- SurfaceView/video/map content can appear black on some older devices (API < 26 falls back to `View.draw`).
 
-## Rekam layar gagal
+## Screen recording fails
 
-- Dialog izin dibatalkan: ulangi dan pilih **Share screen**.
-- Emulator: setelah merekam, grafis emulator kadang macet ("Failed to find ColorBuffer" di log emulator). Ini bug emulator, bukan aplikasi. Restart emulator dengan `adb emu kill`. Di HP fisik tidak terjadi.
-- Video tidak bisa diputar di Loupe (decoder emulator): gunakan **Share** untuk membukanya di aplikasi lain.
+- The permission dialog was cancelled: try again and choose **Share screen**.
+- Emulator: after recording, the emulator's graphics sometimes freeze ("Failed to find ColorBuffer" in the emulator log). This is an emulator bug, not an app bug. Restart the emulator with `adb emu kill`. It doesn't happen on physical phones.
+- The video won't play inside Loupe (emulator decoder): use **Share** to open it in another app.
 
-## Tap tercatat sebagai `AndroidComposeView`
+## Taps recorded as `AndroidComposeView`
 
-Normal untuk Compose. Tambahkan `Loupe.event("Tap Checkout")` di `onClick` penting.
+Normal for Compose. Add `Loupe.event("Tap Checkout")` in important `onClick`s.
 
-## Langkah reproduksi berisi langkah yang tidak relevan
+## Steps to reproduce contain irrelevant steps
 
-Langkah diambil dari 15 event Screen/Tap/Event terakhir. Edit di form, atau tekan ikon hapus di layar Timeline sebelum mulai mereproduksi bug.
+Steps come from the last 15 Screen/Tap/Event entries. Edit them in the form, or tap the delete icon on the Timeline screen before you start reproducing the bug.
 
-## Aplikasi lambat saat Loupe aktif
+## The app is slow while Loupe is on
 
-- Body besar (>1 MB) dipotong di `maxBodyBytes`. Turunkan nilainya jika aplikasi banyak mengunduh JSON besar.
-- Kurangi `maxTransactions`/`maxLogs` di perangkat low-end.
-- Image loader dipasangi LoupeInterceptor? Pisahkan client-nya.
+- Large bodies (>1 MB) are truncated at `maxBodyBytes`. Lower it if the app downloads a lot of large JSON.
+- Lower `maxTransactions`/`maxLogs` on low-end devices.
+- Is LoupeInterceptor on the image loader? Give it a separate client.
 
-## Konflik dengan Chucker/Beagle
+## Conflicts with Chucker/Beagle
 
-Loupe bisa berjalan berdampingan dengan keduanya. Interceptor Chucker sebaiknya dipasang **sesudah** Loupe agar request yang di-mock Loupe tidak tercatat dua kali (atau hapus Chucker, lihat [Migrasi](11-migrasi.md)).
+Loupe can run alongside both. Add Chucker's interceptor **after** Loupe so requests mocked by Loupe aren't recorded twice (or remove Chucker, see [Migration](11-migration.md)).
 
-## Crash handler lain (Crashlytics, Sentry)
+## Other crash handlers (Crashlytics, Sentry)
 
-Loupe memanggil handler sebelumnya setelah menulis snapshot, jadi urutan `install` tidak masalah. Jika SDK lain memasang handler **sesudah** Loupe dan tidak meneruskan ke handler sebelumnya, snapshot Loupe tidak dibuat. Panggil `Loupe.install` paling akhir di `onCreate` untuk amannya.
+Loupe calls the previous handler after writing its snapshot, so `install` order doesn't matter. If another SDK installs its handler **after** Loupe and doesn't forward to the previous handler, Loupe's snapshot isn't written. To be safe, call `Loupe.install` last in `onCreate`.
 
 ## FAQ
 
-**Apakah Loupe aman untuk build yang dibagikan ke tester eksternal?**
-Ya, selama build itu memang untuk testing. Semua data tetap di HP. Jangan memakai `loupe` di build Play Store.
+**Is Loupe safe for builds shared with external testers?**
+Yes, as long as the build is meant for testing. All data stays on the phone. Never use `loupe` in a Play Store build.
 
-**Berapa besar tambahan ukuran APK debug?**
-Hanya debug build yang bertambah. Bagian terbesar adalah Compose dan Material3; jika aplikasi sudah memakai Compose, tambahannya kecil. Release build tidak bertambah (no-op hanya beberapa class kecil).
+**How much does it add to the debug APK?**
+Only debug builds grow. The largest part is Compose and Material3; if the app already uses Compose, the increase is small. Release builds don't grow (the no-op is just a few small classes).
 
-**Apakah butuh izin "Display over other apps"?**
-Tidak. Bubble adalah view di dalam window aplikasi sendiri.
+**Does it need the "Display over other apps" permission?**
+No. The bubble is a view inside the app's own window.
 
-**Apakah gesture navigation bentrok dengan Loupe?**
-Tidak. Loupe tidak memakai swipe dari pinggir layar (masalah yang dialami DebugDrawer).
+**Does gesture navigation conflict with Loupe?**
+No. Loupe doesn't use edge swipes (the problem DebugDrawer has).
 
-**Bagaimana dengan multi-process?**
-Loupe berjalan di proses tempat `install` dipanggil. Panggil hanya di proses utama jika aplikasi punya proses lain.
+**What about multiple processes?**
+Loupe runs in the process where `install` is called. Only call it in the main process if the app has other processes.
 
-**Bisa dipakai di Android TV / Wear?**
-Belum diuji.
+**Does it work on Android TV / Wear?**
+Not tested yet.
