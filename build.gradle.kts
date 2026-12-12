@@ -8,4 +8,4 @@ plugins {
 // Published through JitPack: com.github.Fery123321.loupe:<module>:<tag>.
 // JitPack sets VERSION to the git tag; local builds use the fallback.
 group = "com.github.Fery123321.loupe"
-version = System.getenv("VERSION") ?: "1.0.0"
+version = System.getenv("VERSION") ?: "1.0.1"

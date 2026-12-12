@@ -13,8 +13,8 @@ dependencyResolutionManagement {
 }
 
 // build.gradle.kts (app)
-debugImplementation("com.github.Fery123321.loupe:loupe:1.0.0")
-releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.0")
+debugImplementation("com.github.Fery123321.loupe:loupe:1.0.1")
+releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.1")
 
 // Application.onCreate()
 Loupe.install(this)
@@ -101,7 +101,7 @@ docs/           documentation
 ./gradlew :loupe:testDebugUnitTest      # 24 unit tests (Robolectric + MockWebServer)
 ./gradlew :sample:installDebug          # sample app with Loupe
 ./gradlew :sample:installRelease        # sample app with the no-op
-./gradlew publishToMavenLocal           # com.github.Fery123321.loupe:loupe(-noop):1.0.0 in ~/.m2
+./gradlew publishToMavenLocal           # com.github.Fery123321.loupe:loupe(-noop):1.0.1 in ~/.m2
 ```
 
 Requires JDK 17 and Android SDK 36.

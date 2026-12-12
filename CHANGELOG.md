@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1 — 2026-12-12
+
+- Usable from apps on Kotlin 2.0: the library now emits Kotlin 2.0 metadata (`languageVersion`/`apiVersion` 2.0) and depends on kotlin-stdlib 2.0.21. 1.0.0 could not be compiled against from Kotlin 2.0 projects.
+- Fixed `NoClassDefFoundError: kotlin/coroutines/jvm/internal/SpillingKt` in the bug report, annotate, capture viewer and thumbnail screens when the app pins kotlin-stdlib below 2.2 (common with kapt for Room/Dagger).
+- kotlinx-coroutines dependency lowered to 1.8.1 so Loupe no longer upgrades the app's coroutines version.
+
 ## 1.0.0 — 2026-12-12
 
 First release, published through JitPack as `com.github.Fery123321.loupe:loupe` and `com.github.Fery123321.loupe:loupe-noop`.

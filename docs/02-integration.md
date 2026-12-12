@@ -6,12 +6,12 @@
 |---|---|
 | minSdk | 24 (Android 7.0) |
 | App compileSdk | 34 or newer (36 recommended) |
-| Kotlin | 1.9+ (Loupe is compiled with Kotlin 2.3) |
+| Kotlin | 2.0+ (Loupe is built with Kotlin 2.3 but emits Kotlin 2.0 metadata and only uses kotlin-stdlib 2.0 APIs, so apps that pin stdlib to 2.0.x for kapt keep working) |
 | OkHttp | 4.x or 5.x (optional) |
 | Timber | 4.7+ (optional) |
 | App UI | Views, Compose, Fragments: all supported |
 
-Loupe brings these dependencies (debug builds only): AndroidX Core, Activity Compose, Lifecycle, Compose UI + Material3 (BOM 2025.09), and kotlinx-coroutines. The `loupe-noop` artifact only brings `kotlinx-coroutines-core` (for the `StateFlow` type of `LoupeValue.flow`).
+Loupe brings these dependencies (debug builds only): AndroidX Core, Activity Compose, Lifecycle, Compose UI + Material3 (BOM 2025.09), and kotlinx-coroutines 1.8.1 (Gradle picks your newer version if you have one). The `loupe-noop` artifact only brings `kotlinx-coroutines-core` 1.8.1 (for the `StateFlow` type of `LoupeValue.flow`).
 
 ## Gradle
 
@@ -19,8 +19,8 @@ Loupe brings these dependencies (debug builds only): AndroidX Core, Activity Com
 
 ```kotlin
 dependencies {
-    debugImplementation("com.github.Fery123321.loupe:loupe:1.0.0")
-    releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.0")
+    debugImplementation("com.github.Fery123321.loupe:loupe:1.0.1")
+    releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.1")
 }
 ```
 
@@ -35,9 +35,9 @@ android {
     }
 }
 dependencies {
-    debugImplementation("com.github.Fery123321.loupe:loupe:1.0.0")
-    "stagingImplementation"("com.github.Fery123321.loupe:loupe:1.0.0")     // QA tests the staging build
-    releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.0")
+    debugImplementation("com.github.Fery123321.loupe:loupe:1.0.1")
+    "stagingImplementation"("com.github.Fery123321.loupe:loupe:1.0.1")     // QA tests the staging build
+    releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.1")
 }
 ```
 
@@ -49,7 +49,7 @@ For flavors, use the combined configuration name, for example `"qaDebugImplement
 
 ```toml
 [versions]
-loupe = "1.0.0"
+loupe = "1.0.1"
 [libraries]
 loupe = { module = "com.github.Fery123321.loupe:loupe", version.ref = "loupe" }
 loupe-noop = { module = "com.github.Fery123321.loupe:loupe-noop", version.ref = "loupe" }
@@ -66,12 +66,12 @@ Any module that calls `Loupe.*` (for example a `:core:network` module that build
 
 ```kotlin
 // :core:network/build.gradle.kts
-dependencies { compileOnly("com.github.Fery123321.loupe:loupe-noop:1.0.0") }
+dependencies { compileOnly("com.github.Fery123321.loupe:loupe-noop:1.0.1") }
 
 // :app/build.gradle.kts
 dependencies {
-    debugImplementation("com.github.Fery123321.loupe:loupe:1.0.0")
-    releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.0")
+    debugImplementation("com.github.Fery123321.loupe:loupe:1.0.1")
+    releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.1")
 }
 ```
 
