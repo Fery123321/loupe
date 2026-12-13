@@ -13,8 +13,8 @@ dependencyResolutionManagement {
 }
 
 // build.gradle.kts (app)
-debugImplementation("com.github.Fery123321.loupe:loupe:1.0.1")
-releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.1")
+debugImplementation("com.github.Fery123321.loupe:loupe:1.0.2")
+releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.2")
 
 // Application.onCreate()
 Loupe.install(this)
@@ -101,14 +101,14 @@ docs/           documentation
 ./gradlew :loupe:testDebugUnitTest      # 24 unit tests (Robolectric + MockWebServer)
 ./gradlew :sample:installDebug          # sample app with Loupe
 ./gradlew :sample:installRelease        # sample app with the no-op
-./gradlew publishToMavenLocal           # com.github.Fery123321.loupe:loupe(-noop):1.0.1 in ~/.m2
+./gradlew publishToMavenLocal           # com.github.Fery123321.loupe:loupe(-noop):1.0.2 in ~/.m2
 ```
 
 Requires JDK 17 and Android SDK 36.
 
 ## Releasing
 
-Loupe is published through [JitPack](https://jitpack.io/#Fery123321/loupe). Push a git tag (for example `1.0.1`) and JitPack builds the version the first time someone asks for it, using [`jitpack.yml`](jitpack.yml). The tag becomes the version: `com.github.Fery123321.loupe:loupe:1.0.1`.
+Loupe is published through [JitPack](https://jitpack.io/#Fery123321/loupe). Push a git tag (for example `1.0.2`) and JitPack builds the version the first time someone asks for it, using [`jitpack.yml`](jitpack.yml). The tag becomes the version: `com.github.Fery123321.loupe:loupe:1.0.2`.
 
 ## Acknowledgements
 
