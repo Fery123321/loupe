@@ -55,6 +55,7 @@ internal fun HomeScreen(core: LoupeCore, a: Actions) {
     val timeline by core.timeline.items.collectAsState()
     val crashes by core.crashes.items.collectAsState()
     val unseenCrash by core.crashes.unseenFlow.collectAsState()
+    val notificationsAllowed by core.notifier.permission.collectAsState()
     val sim by core.simulator.state.collectAsState()
     val recording by core.recording.collectAsState()
     val captures by core.captures.items.collectAsState()
@@ -86,7 +87,7 @@ internal fun HomeScreen(core: LoupeCore, a: Actions) {
                     secondary = "Settings" to { a.navigate(Route.Simulator) },
                 )
             }
-            if (core.config.showNotification && !core.notifier.hasPermission()) item {
+            if (core.config.showNotification && !notificationsAllowed) item {
                 Banner(
                     color = Indigo, title = "Allow notifications",
                     text = "Live counters and a \"Report bug\" shortcut appear in the notification shade.",

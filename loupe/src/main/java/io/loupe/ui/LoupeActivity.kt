@@ -66,7 +66,9 @@ class LoupeActivity : ComponentActivity() {
         }
     }
 
-    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        LoupeCore.instance?.notifier?.refreshPermission()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -96,6 +98,12 @@ class LoupeActivity : ComponentActivity() {
                 Screen(stack.last(), core, actions)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The user may have allowed or blocked notifications in system settings meanwhile.
+        LoupeCore.instance?.notifier?.refreshPermission()
     }
 
     override fun onNewIntent(intent: Intent) {

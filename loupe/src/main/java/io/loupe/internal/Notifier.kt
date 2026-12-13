@@ -19,6 +19,9 @@ import androidx.core.graphics.drawable.IconCompat
 import io.loupe.R
 import io.loupe.ui.LoupeActivity
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
@@ -27,6 +30,14 @@ import java.io.File
 internal class Notifier(private val core: LoupeCore) {
     private val ctx = core.app
     private val nm = NotificationManagerCompat.from(ctx)
+    private val _permission = MutableStateFlow(hasPermission())
+
+    /** Whether Loupe may post notifications. Call [refreshPermission] after the user may have changed it. */
+    val permission: StateFlow<Boolean> = _permission.asStateFlow()
+
+    fun refreshPermission() {
+        _permission.value = hasPermission()
+    }
 
     fun start() {
         if (Build.VERSION.SDK_INT >= 26) {
@@ -41,7 +52,8 @@ internal class Notifier(private val core: LoupeCore) {
         }
         if (!core.config.showNotification) return
         core.scope.launch {
-            combine(core.networkStore.items, core.simulator.state, core.logs.items) { tx, sim, logs ->
+            // permission is a trigger too, so the status notification appears as soon as it is granted.
+            combine(core.networkStore.items, core.simulator.state, core.logs.items, permission) { tx, sim, logs, _ ->
                 Triple(tx, sim, logs.count { it.level >= io.loupe.LoupeLevel.ERROR })
             }.conflate().collect { (tx, sim, errors) ->
                 postStatus(tx.size, tx.count { it.isError }, errors, sim.describe())

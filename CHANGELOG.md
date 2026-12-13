@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: the "Allow notifications" banner stayed on the home screen after the permission was granted. It now hides right away (also when allowed later in system settings), and the status notification appears immediately.
 - Overview tab now matches Chucker: host IP, SSL, TLS version, cipher suite, response time and total size, grouped into Request, Result, Security, Timing and Size. The shared/copied text includes them too.
 - Request detail is easier to read: headers are compact `name: value` lines with the name coloured, lists of more than 4 headers start collapsed, tap one to copy its value, or copy all of them at once.
 - JSON bodies are syntax-coloured (keys, strings, numbers, literals), with line numbers, no wrapping by default so the structure stays intact, and a Wrap toggle. Form bodies are coloured too.
