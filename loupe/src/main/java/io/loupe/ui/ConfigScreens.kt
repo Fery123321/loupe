@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
@@ -233,7 +234,8 @@ internal fun RuleEditorScreen(core: LoupeCore, a: Actions, initial: MockRule?) {
                     OutlinedTextField(
                         body, { body = it }, label = { Text("Response body") }, minLines = 6,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
-                        modifier = Modifier.fillMaxWidth(),
+                        // Bounded height: the field then scrolls itself to follow a dragged selection handle.
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
                     )
                 }
             }

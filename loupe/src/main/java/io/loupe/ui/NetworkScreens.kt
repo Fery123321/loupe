@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,9 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
@@ -50,17 +53,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.loupe.internal.BugReportBuilder
@@ -423,6 +434,10 @@ private fun SectionHeader(
 /**
  * Syntax-coloured, selectable code view: keys, strings, numbers and true/false/null each get a colour.
  * Unwrapped (default) it keeps the JSON structure intact, shows line numbers and scrolls sideways.
+ *
+ * It is a read-only text field rather than selectable Text: a text field scrolls itself to keep a dragged
+ * selection handle in view, so a long body can be selected by dragging past the bottom of the screen.
+ * Its height is capped for the same reason (the field only scrolls inside a bounded height).
  */
 @Composable
 private fun CodeView(text: String, wrap: Boolean) {
@@ -452,26 +467,72 @@ private fun CodeView(text: String, wrap: Boolean) {
             }
         }
     }
-    val lineCount = remember(shown) { shown.count { it == '\n' } + 1 }
-    val codeStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp)
-    Row(
+    // Built once per body: the field re-runs (and validates) a new transformation on every selection change.
+    val transformation = remember(annotated, wrap, muted) {
+        val transformed = if (wrap) TransformedText(annotated, OffsetMapping.Identity) else withLineNumbers(annotated, muted.copy(alpha = 0.55f))
+        VisualTransformation { transformed }
+    }
+    // Only the selection changes: the field is read-only, so the text always stays `shown`.
+    var value by remember(shown) { mutableStateOf(TextFieldValue(shown)) }
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
+    val sideways = if (wrap) Modifier else Modifier.horizontalScroll(rememberScrollState())
+    // Selecting starts by focusing the field: scroll the whole box on screen so its own scrolling can follow the handle.
+    val wholeBox = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    Box(
         Modifier
             .fillMaxWidth()
+            .bringIntoViewRequester(wholeBox)
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .padding(vertical = 10.dp),
+            .then(sideways),
     ) {
-        if (!wrap) {
-            Text(
-                remember(lineCount) { (1..lineCount).joinToString("\n") },
-                style = codeStyle.copy(color = muted.copy(alpha = 0.55f), textAlign = TextAlign.End),
-                modifier = Modifier.padding(start = 8.dp, end = 10.dp),
-            )
-        }
-        val scroll = if (wrap) Modifier.padding(horizontal = 12.dp) else Modifier.horizontalScroll(rememberScrollState()).padding(end = 16.dp)
-        SelectionContainer(Modifier.weight(1f).then(scroll)) {
-            Text(annotated, style = codeStyle, softWrap = wrap)
+        BasicTextField(
+            value = value,
+            onValueChange = { if (it.text == shown) value = it },
+            readOnly = true,
+            textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurface),
+            visualTransformation = transformation,
+            cursorBrush = SolidColor(Color.Transparent),
+            modifier = Modifier
+                .heightIn(max = maxHeight)
+                .onFocusChanged { if (it.isFocused) scope.launch { wholeBox.bringIntoView() } }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        )
+    }
+}
+
+/**
+ * Puts a right-aligned line number in front of every line. Selection and Copy work on the original text,
+ * so the numbers are never copied: an offset inside a number maps to the start of its line.
+ */
+internal fun withLineNumbers(code: AnnotatedString, color: Color): TransformedText {
+    val starts = buildList { add(0); code.text.forEachIndexed { i, c -> if (c == '\n') add(i + 1) } }.toIntArray()
+    val digits = starts.size.toString().length
+    val prefix = digits + 2
+    val text = buildAnnotatedString {
+        starts.forEachIndexed { i, start ->
+            withStyle(SpanStyle(color = color)) { append((i + 1).toString().padStart(digits) + "  ") }
+            append(code.subSequence(start, starts.getOrElse(i + 1) { code.length }))
         }
     }
+    val mapping = object : OffsetMapping {
+        override fun originalToTransformed(offset: Int): Int {
+            val line = starts.binarySearch(offset).let { if (it >= 0) it else -it - 2 }
+            return offset + (line + 1) * prefix
+        }
+
+        override fun transformedToOriginal(offset: Int): Int {
+            // Line i starts at starts[i] + i * prefix in the transformed text; its code follows the number.
+            var lo = 0
+            var hi = starts.lastIndex
+            while (lo < hi) {
+                val mid = (lo + hi + 1) / 2
+                if (starts[mid] + mid * prefix <= offset) lo = mid else hi = mid - 1
+            }
+            return (offset - (lo + 1) * prefix).coerceIn(starts[lo], code.length)
+        }
+    }
+    return TransformedText(text, mapping)
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3 — 2026-12-13
+
+- Selecting a long body now follows your finger: dragging a selection handle down scrolls the body (request/response detail and the mock editor) instead of stopping at the bottom of the screen. Line numbers are never part of the copied text.
+
 ## 1.0.2 — 2026-12-13
 
 - Request detail is easier to read: headers are compact `name: value` lines with the name coloured, lists of more than 4 headers start collapsed, tap one to copy its value, or copy all of them at once.
