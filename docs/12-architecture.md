@@ -82,5 +82,5 @@ Manual testing on an API 36 emulator (see the sample): every screen, mocks, simu
 
 1. Bump the fallback `version` in the root `build.gradle.kts` and record the changes in `CHANGELOG.md`.
 2. Run `./gradlew :loupe:testDebugUnitTest :sample:assembleDebug :sample:assembleRelease`.
-3. Commit, then tag and push: `git tag 1.0.2 && git push origin main 1.0.2`.
+3. Commit, then tag and push: `git tag 1.0.3 && git push origin main 1.0.3`.
 4. Open `https://jitpack.io/#Fery123321/loupe`, click **Get it** next to the tag, and check the build log. JitPack runs the command in `jitpack.yml` and sets `VERSION` to the tag.
