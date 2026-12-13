@@ -95,6 +95,13 @@ internal data class HttpTransaction(
     val responseCode: Int? = null,
     val responseMessage: String? = null,
     val protocol: String? = null,
+    /** IP the call connected to; from the connection when known, else a DNS lookup of [host]. */
+    val hostIp: String? = null,
+    /** TLS version and cipher suite of the connection; both null for plain HTTP. */
+    val tlsVersion: String? = null,
+    val cipherSuite: String? = null,
+    /** When the response headers arrived (OkHttp's receivedResponseAtMillis). */
+    val receivedAt: Long? = null,
     val responseHeaders: List<Pair<String, String>> = emptyList(),
     val responseBody: String? = null,
     val responseContentType: String? = null,
@@ -105,6 +112,8 @@ internal data class HttpTransaction(
     val mockedBy: String? = null,
     val simulated: String? = null,
 ) {
+    val isHttps get() = url.startsWith("https://", ignoreCase = true)
+    val totalSize get() = requestSize + responseSize
     val isPending get() = responseCode == null && error == null
     val isFailed get() = error != null
     val isError get() = isFailed || (responseCode ?: 0) >= 400
@@ -123,7 +132,7 @@ internal data class HttpTransaction(
 
     // ByteArray breaks data-class equality; ids are unique so compare by id + state.
     override fun equals(other: Any?) = other is HttpTransaction && other.id == id && other.responseCode == responseCode &&
-        other.error == error && other.durationMs == durationMs
+        other.error == error && other.durationMs == durationMs && other.hostIp == hostIp
     override fun hashCode() = id.hashCode()
 }
 

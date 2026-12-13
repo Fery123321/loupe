@@ -62,6 +62,9 @@ internal object Format {
         appendLine("${t.method} ${t.url}")
         appendLine("Status: ${t.error ?: "${t.responseCode} ${t.responseMessage.orEmpty()}"}")
         appendLine("Started: ${dateTime(t.startedAt)}   Duration: ${duration(t.durationMs)}")
+        t.protocol?.let { appendLine("Protocol: $it${t.hostIp?.let { ip -> "   Host IP: $ip" }.orEmpty()}") }
+        t.tlsVersion?.let { appendLine("TLS: $it${t.cipherSuite?.let { c -> "   Cipher suite: $c" }.orEmpty()}") }
+        appendLine("Size: request ${bytes(t.requestSize)}, response ${bytes(t.responseSize)}, total ${bytes(t.totalSize)}")
         t.mockedBy?.let { appendLine("Mocked by Loupe rule: $it") }
         t.simulated?.let { appendLine("Simulated: $it") }
         appendLine()

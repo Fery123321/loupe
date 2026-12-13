@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Overview tab now matches Chucker: host IP, SSL, TLS version, cipher suite, response time and total size, grouped into Request, Result, Security, Timing and Size. The shared/copied text includes them too.
+- Request detail is easier to read: headers are compact `name: value` lines with the name coloured, lists of more than 4 headers start collapsed, tap one to copy its value, or copy all of them at once.
+- JSON bodies are syntax-coloured (keys, strings, numbers, literals), with line numbers, no wrapping by default so the structure stays intact, and a Wrap toggle. Form bodies are coloured too.
+- Copy buttons for headers and bodies, and a new "Copy request body" item in the ⋮ menu. Copied bodies are pretty-printed.
+
 ## 1.0.1 — 2026-12-12
 
 - Usable from apps on Kotlin 2.0: the library now emits Kotlin 2.0 metadata (`languageVersion`/`apiVersion` 2.0) and depends on kotlin-stdlib 2.0.21. 1.0.0 could not be compiled against from Kotlin 2.0 projects.

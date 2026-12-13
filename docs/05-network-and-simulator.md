@@ -21,9 +21,23 @@ Each row shows:
 ### Request detail
 
 Three tabs:
-- **Overview**: URL, status, error, mock, protocol (h2/http1.1), time, duration, size and content type.
-- **Request**: headers and body (JSON is pretty-printed).
+- **Overview**, in five groups:
+  - **Request**: URL, method, host, host IP and protocol (h2/http1.1).
+  - **Result**: status, error, mock or simulation, content type.
+  - **Security**: SSL yes/no, TLS version and cipher suite.
+  - **Timing**: request time, response time and duration.
+  - **Size**: request, response and total size.
+
+  Host IP comes from the connection when `LoupeInterceptor` is added with `addNetworkInterceptor`. As an application interceptor (the default) Loupe looks the host up in the background after the response arrives, so the IP can appear a moment later.
+- **Request**: headers and body.
 - **Response**: headers and body. Images are shown as images, and gzip is decompressed automatically.
+
+How headers and bodies are shown:
+- Headers are listed one per line as `name: value`, with the name coloured. Lists of more than 4 headers start collapsed: tap **Show** to open them. Tap a header to copy its value. **Copy** next to the section title copies all headers as `Name: value` lines.
+- JSON bodies are pretty-printed and coloured: keys, strings, numbers and `true`/`false`/`null` each get their own colour. Form bodies (`a=1&b=2`) colour keys and values. Bodies over 30,000 characters are shown without colours so the screen stays smooth.
+- Bodies show line numbers and keep long lines on one line, so the structure stays intact (scroll sideways). **Wrap** wraps long lines instead.
+- **Copy** next to the body copies the pretty-printed body. You can also long-press the body to select part of it.
+- Copied text is the redacted copy, so secrets stay `•••`.
 
 The ⋮ menu:
 
@@ -32,7 +46,8 @@ The ⋮ menu:
 | Copy URL | The full URL to the clipboard |
 | Copy as cURL | A ready-to-run `curl` command (sensitive headers stay redacted) |
 | Copy everything | Request and response as text |
-| Copy response body | The body only |
+| Copy request body | The request body only, pretty-printed |
+| Copy response body | The response body only, pretty-printed |
 | **Mock this response…** | Opens the mock editor pre-filled with this request's method, path, status, content type and body |
 
 The share icon shares this request as text.

@@ -9,7 +9,10 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import java.io.IOException
+import java.net.InetAddress
 import java.net.UnknownHostException
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import java.util.zip.GZIPInputStream
 import kotlin.random.Random
 
@@ -24,6 +27,9 @@ internal class NetworkRecorder(
     private val maxBodyBytes: Long,
     private val timeline: TimelineStore?,
     private val random: Random = Random.Default,
+    /** Finds the host's IP when the connection is not visible (application interceptors). Off the calling thread. */
+    private val ipLookup: (String) -> String? = { host -> InetAddress.getByName(host).hostAddress },
+    private val lookupExecutor: Executor = LOOKUP_EXECUTOR,
 ) {
 
     fun intercept(chain: Interceptor.Chain): Response {
@@ -50,7 +56,9 @@ internal class NetworkRecorder(
                 throw IOException("Loupe simulated network failure")
             }
             val response = if (rule != null) mockResponse(request, rule) else chain.proceed(request)
-            complete(tx.id, response, start, rule?.name, simulatedNotes)
+            val connectedIp = chain.connection()?.route()?.socketAddress?.address?.hostAddress
+            complete(tx.id, response, start, rule?.name, simulatedNotes, connectedIp)
+            if (connectedIp == null && rule == null) lookUpIp(tx.id, request.url.host)
             return response
         } catch (e: Exception) {
             fail(tx.id, e, start, simulatedNotes)
@@ -88,7 +96,19 @@ internal class NetworkRecorder(
         )
     }
 
-    private fun complete(id: Long, response: Response, start: Long, mockedBy: String?, simulated: List<String>) {
+    private fun lookUpIp(id: Long, host: String) = lookupExecutor.execute {
+        val ip = runCatching { ipLookup(host) }.getOrNull() ?: return@execute
+        store.update({ it.id == id && it.hostIp == null }) { it.copy(hostIp = ip) }
+    }
+
+    private fun complete(
+        id: Long,
+        response: Response,
+        start: Long,
+        mockedBy: String?,
+        simulated: List<String>,
+        hostIp: String?,
+    ) {
         val duration = System.currentTimeMillis() - start
         val contentType = response.header("Content-Type")
         var image: ByteArray? = null
@@ -114,6 +134,10 @@ internal class NetworkRecorder(
                 responseCode = response.code,
                 responseMessage = response.message,
                 protocol = response.protocol.toString(),
+                hostIp = hostIp,
+                tlsVersion = response.handshake?.tlsVersion?.javaName,
+                cipherSuite = response.handshake?.cipherSuite?.javaName,
+                receivedAt = response.receivedResponseAtMillis.takeIf { r -> r > 0 } ?: System.currentTimeMillis(),
                 responseHeaders = headers(response.headers),
                 responseBody = text,
                 responseContentType = contentType,
@@ -180,5 +204,9 @@ internal class NetworkRecorder(
         ok
     } catch (_: Exception) {
         false
+    }
+
+    private companion object {
+        val LOOKUP_EXECUTOR: Executor = Executors.newSingleThreadExecutor { r -> Thread(r, "loupe-dns").apply { isDaemon = true } }
     }
 }

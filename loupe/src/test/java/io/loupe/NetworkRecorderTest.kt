@@ -13,6 +13,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
 import okio.Buffer
 import okio.GzipSink
 import okio.buffer
@@ -71,6 +73,55 @@ class NetworkRecorderTest {
         assertNotNull(tx.durationMs)
         assertFalse(tx.isError)
         assertTrue(timeline.items.value.any { it.text.contains("/users/1") })
+    }
+
+    @Test fun recordsConnectionDetailsForPlainHttp() {
+        val recorder = NetworkRecorder(
+            store, simulator, Redactor(emptySet(), emptySet()), 1024, null,
+            ipLookup = { "10.1.2.3" }, lookupExecutor = { it.run() },
+        )
+        val plain = OkHttpClient.Builder().addInterceptor { recorder.intercept(it) }.build()
+        server.enqueue(MockResponse.Builder().code(200).body("hello").build())
+        plain.newCall(Request.Builder().url(server.url("/plain")).post("abc".toRequestBody()).build()).execute().close()
+
+        val tx = store.items.value.single()
+        assertFalse(tx.isHttps)
+        assertNull(tx.tlsVersion)
+        assertNull(tx.cipherSuite)
+        assertEquals("application interceptors have no connection, so the IP comes from the lookup", "10.1.2.3", tx.hostIp)
+        assertTrue(tx.receivedAt!! >= tx.startedAt)
+        assertEquals(3L, tx.requestSize)
+        assertEquals(tx.requestSize + tx.responseSize, tx.totalSize)
+    }
+
+    @Test fun recordsTlsAndConnectedIpAsNetworkInterceptor() {
+        val cert = HeldCertificate.Builder().addSubjectAlternativeName(server.hostName).build()
+        val serverCerts = HandshakeCertificates.Builder().heldCertificate(cert).build()
+        val clientCerts = HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build()
+        val tls = MockWebServer()
+        tls.useHttps(serverCerts.sslSocketFactory())
+        tls.start()
+        try {
+            val recorder = NetworkRecorder(
+                store, simulator, Redactor(emptySet(), emptySet()), 1024, null,
+                ipLookup = { error("not needed: the connection is visible") }, lookupExecutor = { it.run() },
+            )
+            val https = OkHttpClient.Builder()
+                .sslSocketFactory(clientCerts.sslSocketFactory(), clientCerts.trustManager)
+                .addNetworkInterceptor { recorder.intercept(it) }
+                .build()
+            tls.enqueue(MockResponse.Builder().code(200).body("secure").build())
+            https.newCall(Request.Builder().url(tls.url("/secure")).build()).execute().close()
+
+            val tx = store.items.value.single()
+            assertTrue(tx.isHttps)
+            assertNotNull(tx.tlsVersion)
+            assertTrue(tx.tlsVersion!!.startsWith("TLSv1"))
+            assertNotNull(tx.cipherSuite)
+            assertEquals(java.net.InetAddress.getByName(tls.hostName).hostAddress, tx.hostIp)
+        } finally {
+            tls.close()
+        }
     }
 
     @Test fun recordsRequestBodyAndHttpErrors() {

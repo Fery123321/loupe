@@ -54,6 +54,7 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.16")
     testImplementation("com.squareup.okhttp3:okhttp:5.4.0")
     testImplementation("com.squareup.okhttp3:mockwebserver3:5.4.0")
+    testImplementation("com.squareup.okhttp3:okhttp-tls:5.4.0")
     testImplementation("com.jakewharton.timber:timber:4.7.1")
 }
 
