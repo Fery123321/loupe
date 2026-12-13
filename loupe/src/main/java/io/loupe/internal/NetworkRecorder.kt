@@ -133,7 +133,8 @@ internal class NetworkRecorder(
             it.copy(
                 responseCode = response.code,
                 responseMessage = response.message,
-                protocol = response.protocol.toString(),
+                // A mock never touches the network, so there is no protocol, IP or TLS to report.
+                protocol = if (mockedBy == null) response.protocol.toString() else null,
                 hostIp = hostIp,
                 tlsVersion = response.handshake?.tlsVersion?.javaName,
                 cipherSuite = response.handshake?.cipherSuite?.javaName,

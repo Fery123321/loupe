@@ -67,7 +67,7 @@ Open it from **Loupe › Network simulator**. While any setting is active:
 - a "Network simulator is ON" banner appears on the Loupe home screen,
 - the settings **survive a restart**, which is useful for testing cold starts while offline.
 
-Turn everything off with **Turn all off** (on the simulator screen or in the banner).
+Go back to the real network with **Turn all off** (simulator screen) or **Turn off** (banner). This clears offline, delay and failures and **disables** your mocks without deleting them: switch a mock back on from the list when you need it again. Delete a mock from its editor (trash icon).
 
 ### Connection
 

@@ -79,7 +79,8 @@ internal class Simulator(private val prefs: SharedPreferences?) {
 
     fun deleteRule(id: Long) = update { s -> s.copy(rules = s.rules.filterNot { it.id == id }) }
 
-    fun reset() = update { SimulatorState() }
+    /** Back to real network: clears offline/delay/failures and disables mocks, but keeps them to re-enable later. */
+    fun turnOff() = update { s -> SimulatorState(rules = s.rules.map { it.copy(enabled = false) }) }
 
     private fun load(): SimulatorState {
         val p = prefs ?: return SimulatorState()

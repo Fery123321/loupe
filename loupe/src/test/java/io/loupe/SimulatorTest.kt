@@ -55,8 +55,23 @@ class SimulatorTest {
         assertEquals("""{"e":1}""", b.state.value.rules[0].body)
 
         b.deleteRule(b.state.value.rules[0].id)
-        b.reset()
+        b.turnOff()
         assertFalse(Simulator(prefs).state.value.isActive)
+    }
+
+    @Test fun turnOffKeepsMocksButDisablesThem() {
+        val s = Simulator(null)
+        s.update { it.copy(offline = true, delayMs = 500, failureRate = 20) }
+        s.upsertRule(MockRule(name = "a", urlContains = "/a", code = 500))
+        s.upsertRule(MockRule(name = "b", urlContains = "/b", code = 404))
+
+        s.turnOff()
+
+        val st = s.state.value
+        assertFalse(st.isActive)
+        assertEquals(listOf("a", "b"), st.rules.map { it.name })
+        assertTrue(st.rules.none { it.enabled })
+        assertEquals(null, st.rule("GET", "https://x/a"))
     }
 
     @Test fun upsertReplacesRuleWithSameId() {

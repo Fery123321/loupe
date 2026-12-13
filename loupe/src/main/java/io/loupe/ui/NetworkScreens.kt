@@ -251,8 +251,12 @@ private fun Overview(t: HttpTransaction) {
             KeyValue("URL", t.url)
             KeyValue("Method", t.method)
             KeyValue("Host", t.host)
-            KeyValue("Host IP", t.hostIp ?: if (t.isPending) "…" else "-")
-            KeyValue("Protocol", t.protocol ?: "-")
+            if (t.mockedBy != null) {
+                KeyValue("Connection", "None, served by a Loupe mock", Orange)
+            } else {
+                KeyValue("Host IP", t.hostIp ?: if (t.isPending) "…" else "-")
+                KeyValue("Protocol", t.protocol ?: "-")
+            }
         }
         OverviewGroup("Result") {
             KeyValue("Status", status, statusColor(t))
@@ -261,7 +265,7 @@ private fun Overview(t: HttpTransaction) {
             t.simulated?.let { KeyValue("Simulated", it, Orange) }
             KeyValue("Content type", t.responseContentType ?: "-")
         }
-        OverviewGroup("Security") {
+        if (t.mockedBy == null) OverviewGroup("Security") {
             KeyValue("SSL", if (t.isHttps) "Yes" else "No", if (t.isHttps) Color.Unspecified else Orange)
             if (t.isHttps) {
                 KeyValue("TLS version", t.tlsVersion ?: "-")

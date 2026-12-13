@@ -83,7 +83,7 @@ internal fun HomeScreen(core: LoupeCore, a: Actions) {
             if (sim.isActive) item {
                 Banner(
                     color = Orange, title = "Network simulator is ON", text = sim.describe(),
-                    primary = "Turn off" to { core.simulator.reset() },
+                    primary = "Turn off" to { core.simulator.turnOff() },
                     secondary = "Settings" to { a.navigate(Route.Simulator) },
                 )
             }

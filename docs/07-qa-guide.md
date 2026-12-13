@@ -72,7 +72,7 @@ Creating a mock from a real request:
 4. **Save and enable**.
 5. Repeat the action in the app. It now receives the fake answer.
 
-⚠️ While the simulator is on, the bubble is **orange**. When you're done, open Loupe and tap **Turn off** in the orange banner. These settings **stay on after the app is closed**.
+⚠️ While the simulator is on, the bubble is **orange**. When you're done, open Loupe and tap **Turn off** in the orange banner. These settings **stay on after the app is closed**. Turn off keeps your mocks (disabled), so you can switch them back on later.
 
 ## Developer panel
 

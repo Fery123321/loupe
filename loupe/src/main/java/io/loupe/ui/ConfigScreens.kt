@@ -74,7 +74,7 @@ internal fun SimulatorScreen(core: LoupeCore, a: Actions) {
         title = "Network simulator",
         subtitle = if (s.isActive) "ON · ${s.describe()}" else "Off — requests go to the real server",
         onBack = a.back,
-        actions = { TextButton(onClick = { core.simulator.reset() }, enabled = s.isActive) { Text("Turn all off") } },
+        actions = { TextButton(onClick = { core.simulator.turnOff() }, enabled = s.isActive) { Text("Turn all off") } },
     ) { pad ->
         LazyColumn(contentPadding = pad) {
             item {

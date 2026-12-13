@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Changed: **Turn off** / **Turn all off** in the network simulator now disables mocks instead of deleting them, so they can be switched back on. Offline, delay and failures are still cleared.
+- Mocked requests no longer show a fake connection in Overview (protocol, host IP, SSL/TLS). They say "None, served by a Loupe mock" instead.
 - Fixed: the "Allow notifications" banner stayed on the home screen after the permission was granted. It now hides right away (also when allowed later in system settings), and the status notification appears immediately.
 - Overview tab now matches Chucker: host IP, SSL, TLS version, cipher suite, response time and total size, grouped into Request, Result, Security, Timing and Size. The shared/copied text includes them too.
 - Request detail is easier to read: headers are compact `name: value` lines with the name coloured, lists of more than 4 headers start collapsed, tap one to copy its value, or copy all of them at once.
