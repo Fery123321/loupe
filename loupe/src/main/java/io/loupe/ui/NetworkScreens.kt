@@ -125,7 +125,7 @@ internal fun NetworkListScreen(core: LoupeCore, a: Actions) {
                     val file = withContext(Dispatchers.IO) {
                         File(core.app.cacheDir, "loupe/network-${Format.fileStamp()}.har").apply {
                             parentFile?.mkdirs()
-                            writeText(BugReportBuilder.har(core.app, shown.reversed()).toString(2))
+                            bufferedWriter().use { BugReportBuilder.writeHar(core.app, shown.reversed(), it) }
                         }
                     }
                     Files.share(context, listOf(file), "Network log (HAR)")

@@ -20,6 +20,7 @@ import android.widget.FrameLayout
 import io.loupe.ui.LoupeActivity
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -58,10 +59,13 @@ internal class BubbleView(context: Context, private val core: LoupeCore) : View(
     private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.4f * density; color = Color.WHITE; strokeCap = Paint.Cap.ROUND }
     private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E5484D") }
     private val badgeText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 10 * density; textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+    private val stopSquare = Paint(glyph).apply { style = Paint.Style.FILL }
+    private val square = RectF()
 
-    private var badge = 0
-    private var simulating = false
-    private var recording = false
+    /** Everything the bubble shows. Only a change to this redraws it, not every network update. */
+    private data class Look(val badge: Int, val simulating: Boolean, val recording: Boolean, val hidden: Boolean)
+
+    private var look = Look(0, simulating = false, recording = false, hidden = false)
     private var job: Job? = null
 
     private var downX = 0f
@@ -88,10 +92,11 @@ internal class BubbleView(context: Context, private val core: LoupeCore) : View(
         job = core.scope.launch {
             combine(
                 core.networkStore.items, core.simulator.state, core.recording, core.bubbleHidden, core.crashes.unseenFlow,
-            ) { tx, sim, rec, hidden, crash -> arrayOf<Any>(tx.count { it.isError } + (if (crash) 1 else 0), sim.isActive, rec, hidden) }
-                .collect { (b, s, r, h) ->
-                    badge = b as Int; simulating = s as Boolean; recording = r as Boolean
-                    visibility = if (h as Boolean) GONE else VISIBLE
+            ) { tx, sim, rec, hidden, crash -> Look(tx.count { it.isError } + (if (crash) 1 else 0), sim.isActive, rec, hidden) }
+                .distinctUntilChanged()
+                .collect {
+                    look = it
+                    visibility = if (it.hidden) GONE else VISIBLE
                     invalidate()
                 }
         }
@@ -109,15 +114,16 @@ internal class BubbleView(context: Context, private val core: LoupeCore) : View(
         val cx = width / 2f
         val cy = height / 2f
         fill.color = when {
-            recording -> Color.parseColor("#E5484D")
-            simulating -> Color.parseColor("#F76B15")
-            else -> Color.parseColor("#4F46E5")
+            look.recording -> RED
+            look.simulating -> ORANGE
+            else -> INDIGO
         }
         canvas.drawCircle(cx, cy, r, fill)
         canvas.drawCircle(cx, cy, r, ring)
-        if (recording) {
-            val s = r * 0.5f
-            canvas.drawRoundRect(RectF(cx - s / 1.4f, cy - s / 1.4f, cx + s / 1.4f, cy + s / 1.4f), 3 * density, 3 * density, Paint(glyph).apply { style = Paint.Style.FILL })
+        if (look.recording) {
+            val s = r * 0.5f / 1.4f
+            square.set(cx - s, cy - s, cx + s, cy + s)
+            canvas.drawRoundRect(square, 3 * density, 3 * density, stopSquare)
         } else {
             val lr = r * 0.38f
             val lx = cx - r * 0.1f
@@ -125,6 +131,7 @@ internal class BubbleView(context: Context, private val core: LoupeCore) : View(
             canvas.drawCircle(lx, ly, lr, glyph)
             canvas.drawLine(lx + lr * 0.72f, ly + lr * 0.72f, cx + r * 0.45f, cy + r * 0.45f, glyph)
         }
+        val badge = look.badge
         if (badge > 0) {
             val br = 9 * density
             val bx = width - br
@@ -164,7 +171,7 @@ internal class BubbleView(context: Context, private val core: LoupeCore) : View(
     }
 
     private fun onTap() {
-        if (recording) {
+        if (look.recording) {
             ScreenRecordService.stop(context)
         } else {
             core.open(context)
@@ -188,6 +195,12 @@ internal class BubbleView(context: Context, private val core: LoupeCore) : View(
         translationX = if (right) maxX() else 0f
         translationY = (y * maxY()).coerceIn(0f, maxY())
     }
+
+    private companion object {
+        val INDIGO = Color.parseColor("#4F46E5")
+        val ORANGE = Color.parseColor("#F76B15")
+        val RED = Color.parseColor("#E5484D")
+    }
 }
 
 /** 8 dp grid + keylines, to check alignment and spacing. Toggled from Tools. */
@@ -196,6 +209,7 @@ internal class GridView(context: Context, private val core: LoupeCore) : View(co
     private val density = resources.displayMetrics.density
     private val minor = Paint().apply { color = Color.argb(40, 229, 72, 77); strokeWidth = 1f }
     private val major = Paint().apply { color = Color.argb(110, 229, 72, 77); strokeWidth = 1f }
+    private val key = Paint().apply { color = Color.argb(160, 79, 70, 229); strokeWidth = 2f }
     private var job: Job? = null
 
     init {
@@ -222,7 +236,6 @@ internal class GridView(context: Context, private val core: LoupeCore) : View(co
         i = 0
         var y = 0f
         while (y < height) { canvas.drawLine(0f, y, width.toFloat(), y, if (i % 2 == 0) major else minor); y += step; i++ }
-        val key = Paint().apply { color = Color.argb(160, 79, 70, 229); strokeWidth = 2f }
         canvas.drawLine(16 * density, 0f, 16 * density, height.toFloat(), key)
         canvas.drawLine(width - 16 * density, 0f, width - 16 * density, height.toFloat(), key)
     }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bug reports and HAR exports are written to the file one entry at a time instead of being built in memory first: with 500 requests (100 of them 256 KB), building a report took 0.7 s instead of 2.2 s and peaked at about 12 MB of memory instead of about 100 MB, which could run small phones out of memory. In the text network log, bodies over 64 KB are kept as captured instead of re-formatted.
+- The bubble redraws only when what it shows changes (badge, colour, visibility), not on every network update: 1 redraw instead of 17 while opening a few screens of the sample app.
 - Less work inside the app: redacting a 256 KB response takes a quarter of the time (one pass per body format instead of one per key), and `Loupe.install` no longer makes system calls on the main thread (notification channels and the launcher shortcut are set up in the background), cutting its time by about two thirds.
 - The Logs screen filters off the main thread, and the status notification counts entries off the main thread.
 - Faster request detail on slow phones: bodies are formatted and coloured off the main thread, the detail no longer redraws when other requests come in, and very large bodies show their first 40,000 characters (Copy and Share still give everything). On a Xiaomi Mi A1, janky frames while opening and scrolling a 256 KB response dropped from about 57% to about 7%.

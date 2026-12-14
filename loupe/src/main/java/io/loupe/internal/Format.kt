@@ -70,12 +70,17 @@ internal object Format {
         appendLine()
         appendLine("---- Request headers ----")
         t.requestHeaders.forEach { (k, v) -> appendLine("$k: $v") }
-        t.requestBody?.let { appendLine(); appendLine("---- Request body ----"); appendLine(prettyJson(it)) }
+        t.requestBody?.let { appendLine(); appendLine("---- Request body ----"); appendLine(readable(it)) }
         appendLine()
         appendLine("---- Response headers ----")
         t.responseHeaders.forEach { (k, v) -> appendLine("$k: $v") }
-        t.responseBody?.let { appendLine(); appendLine("---- Response body ----"); appendLine(prettyJson(it)) }
+        t.responseBody?.let { appendLine(); appendLine("---- Response body ----"); appendLine(readable(it)) }
     }
+
+    /** Pretty-printed when small; a large body is kept as captured, since re-formatting it costs far more than it helps. */
+    private fun readable(body: String) = if (body.length <= PRETTY_MAX_CHARS) prettyJson(body) else body
+
+    private const val PRETTY_MAX_CHARS = 64 * 1024
 }
 
 /** Removes secrets before anything is stored, shown or exported. The real request is not changed. */

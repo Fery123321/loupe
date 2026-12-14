@@ -178,7 +178,8 @@ class NetworkRecorderTest {
     @Test fun harExportContainsEntries() {
         server.enqueue(MockResponse.Builder().code(201).body("created").build())
         get("/items").close()
-        val har = BugReportBuilder.har(RuntimeEnvironment.getApplication(), store.items.value)
+        val text = java.io.StringWriter().also { BugReportBuilder.writeHar(RuntimeEnvironment.getApplication(), store.items.value, it) }.toString()
+        val har = org.json.JSONObject(text)
         val entries = har.getJSONObject("log").getJSONArray("entries")
         assertEquals(1, entries.length())
         val e = entries.getJSONObject(0)

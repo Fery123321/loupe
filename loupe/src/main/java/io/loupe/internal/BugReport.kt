@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.Writer
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -82,22 +83,33 @@ internal object BugReportBuilder {
         val slug = d.title.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).ifBlank { "bug" }
         val out = File(dir, "bugreport-${Format.fileStamp()}-$slug.zip")
         ZipOutputStream(out.outputStream().buffered()).use { zip ->
-            fun text(name: String, content: String) {
-                zip.putNextEntry(ZipEntry(name)); zip.write(content.toByteArray()); zip.closeEntry()
+            // Each entry is written straight into the zip, one item at a time: building it as one string first
+            // could take hundreds of MB with many large bodies.
+            val w = zip.bufferedWriter()
+            fun entry(name: String, write: (Writer) -> Unit) {
+                zip.putNextEntry(ZipEntry(name)); write(w); w.flush(); zip.closeEntry()
             }
-            text("report.md", markdown(core, d))
-            if (d.includeDevice) text("device.txt", DeviceInfo.text(core.app) + panelText())
-            if (d.includeTimeline) text("timeline.txt", core.timeline.items.value.reversed().joinToString("\n") { it.format() })
-            if (d.includeLogs) text("logs.txt", core.logs.items.value.reversed().joinToString("\n") { it.format() })
+            fun <T> lines(name: String, items: List<T>, separator: String = "\n", line: (T) -> String) = entry(name) { out ->
+                items.forEachIndexed { i, item -> if (i > 0) out.write(separator); out.write(line(item)) }
+            }
+            entry("report.md") { it.write(markdown(core, d)) }
+            if (d.includeDevice) entry("device.txt") { it.write(DeviceInfo.text(core.app) + panelText()) }
+            if (d.includeTimeline) lines("timeline.txt", core.timeline.items.value.reversed()) { it.format() }
+            if (d.includeLogs) lines("logs.txt", core.logs.items.value.reversed()) { it.format() }
             if (d.includeNetwork) {
-                text("network.har", har(core.app, core.networkStore.items.value.reversed()).toString(2))
-                text("network.txt", core.networkStore.items.value.reversed().joinToString("\n\n" + "=".repeat(60) + "\n\n") { Format.transactionText(it) })
+                val network = core.networkStore.items.value.reversed()
+                entry("network.har") { writeHar(core.app, network, it) }
+                lines("network.txt", network, "\n\n" + "=".repeat(60) + "\n\n") { Format.transactionText(it) }
             }
-            if (d.includeLogcat) text("logcat.txt", Tools.logcat())
+            if (d.includeLogcat) entry("logcat.txt") { it.write(Tools.logcat()) }
             d.crash?.let { c ->
-                text("crash.txt", c.asText() + "\n\n--- Logs before the crash ---\n" + c.logs.joinToString("\n") +
-                    "\n\n--- Network before the crash ---\n" + c.network.joinToString("\n") +
-                    "\n\n--- Timeline before the crash ---\n" + c.timeline.joinToString("\n"))
+                entry("crash.txt") {
+                    it.write(
+                        c.asText() + "\n\n--- Logs before the crash ---\n" + c.logs.joinToString("\n") +
+                            "\n\n--- Network before the crash ---\n" + c.network.joinToString("\n") +
+                            "\n\n--- Timeline before the crash ---\n" + c.timeline.joinToString("\n"),
+                    )
+                }
             }
             d.attachments.filter { it.exists() }.forEach { f ->
                 zip.putNextEntry(ZipEntry("attachments/${f.name}"))
@@ -124,42 +136,42 @@ internal object BugReportBuilder {
         }
     }
 
-    /** HTTP Archive 1.2 — opens in Chrome DevTools, Charles, Proxyman, Postman… */
-    fun har(context: Context, transactions: List<HttpTransaction>): JSONObject {
-        fun headers(list: List<Pair<String, String>>) = JSONArray().apply { list.forEach { (k, v) -> put(JSONObject().put("name", k).put("value", v)) } }
-        val entries = JSONArray()
-        transactions.forEach { t ->
-            val query = JSONArray()
-            runCatching { android.net.Uri.parse(t.url) }.getOrNull()?.let { uri ->
-                uri.queryParameterNames.forEach { n -> query.put(JSONObject().put("name", n).put("value", uri.getQueryParameter(n) ?: "")) }
-            }
-            val request = JSONObject()
-                .put("method", t.method).put("url", t.url).put("httpVersion", t.protocol ?: "HTTP/1.1")
-                .put("cookies", JSONArray()).put("headers", headers(t.requestHeaders)).put("queryString", query)
-                .put("headersSize", -1).put("bodySize", t.requestSize)
-            t.requestBody?.let { request.put("postData", JSONObject().put("mimeType", t.requestContentType ?: "").put("text", it)) }
-            val response = JSONObject()
-                .put("status", t.responseCode ?: 0).put("statusText", t.error ?: t.responseMessage ?: "")
-                .put("httpVersion", t.protocol ?: "HTTP/1.1").put("cookies", JSONArray()).put("headers", headers(t.responseHeaders))
-                .put("content", JSONObject().put("size", t.responseSize).put("mimeType", t.responseContentType ?: "").put("text", t.responseBody ?: ""))
-                .put("redirectURL", "").put("headersSize", -1).put("bodySize", t.responseSize)
-            val time = t.durationMs ?: 0
-            entries.put(
-                JSONObject()
-                    .put("startedDateTime", iso(t.startedAt)).put("time", time)
-                    .put("request", request).put("response", response).put("cache", JSONObject())
-                    .put("timings", JSONObject().put("send", 0).put("wait", time).put("receive", 0))
-                    .apply { t.mockedBy?.let { put("comment", "Mocked by Loupe rule: $it") } },
-            )
+    /**
+     * HTTP Archive 1.2 — opens in Chrome DevTools, Charles, Proxyman, Postman…
+     * Written one entry at a time, so a large network log is never held in memory twice.
+     */
+    fun writeHar(context: Context, transactions: List<HttpTransaction>, out: Writer) {
+        out.write("{\"log\": {\"version\": \"1.2\", \"creator\": {\"name\": \"Loupe\", \"version\": \"1.0.0\"}, \"pages\": [], ")
+        out.write("\"comment\": " + JSONObject.quote(context.packageName) + ", \"entries\": [\n")
+        transactions.forEachIndexed { i, t ->
+            if (i > 0) out.write(",\n")
+            out.write(harEntry(t).toString(2))
         }
-        return JSONObject().put(
-            "log", JSONObject()
-                .put("version", "1.2")
-                .put("creator", JSONObject().put("name", "Loupe").put("version", "1.0.0"))
-                .put("pages", JSONArray())
-                .put("entries", entries)
-                .put("comment", context.packageName),
-        )
+        out.write("\n]}}\n")
+    }
+
+    private fun harEntry(t: HttpTransaction): JSONObject {
+        fun headers(list: List<Pair<String, String>>) = JSONArray().apply { list.forEach { (k, v) -> put(JSONObject().put("name", k).put("value", v)) } }
+        val query = JSONArray()
+        runCatching { android.net.Uri.parse(t.url) }.getOrNull()?.let { uri ->
+            uri.queryParameterNames.forEach { n -> query.put(JSONObject().put("name", n).put("value", uri.getQueryParameter(n) ?: "")) }
+        }
+        val request = JSONObject()
+            .put("method", t.method).put("url", t.url).put("httpVersion", t.protocol ?: "HTTP/1.1")
+            .put("cookies", JSONArray()).put("headers", headers(t.requestHeaders)).put("queryString", query)
+            .put("headersSize", -1).put("bodySize", t.requestSize)
+        t.requestBody?.let { request.put("postData", JSONObject().put("mimeType", t.requestContentType ?: "").put("text", it)) }
+        val response = JSONObject()
+            .put("status", t.responseCode ?: 0).put("statusText", t.error ?: t.responseMessage ?: "")
+            .put("httpVersion", t.protocol ?: "HTTP/1.1").put("cookies", JSONArray()).put("headers", headers(t.responseHeaders))
+            .put("content", JSONObject().put("size", t.responseSize).put("mimeType", t.responseContentType ?: "").put("text", t.responseBody ?: ""))
+            .put("redirectURL", "").put("headersSize", -1).put("bodySize", t.responseSize)
+        val time = t.durationMs ?: 0
+        return JSONObject()
+            .put("startedDateTime", iso(t.startedAt)).put("time", time)
+            .put("request", request).put("response", response).put("cache", JSONObject())
+            .put("timings", JSONObject().put("send", 0).put("wait", time).put("receive", 0))
+            .apply { t.mockedBy?.let { put("comment", "Mocked by Loupe rule: $it") } }
     }
 
     private fun iso(ms: Long): String =
