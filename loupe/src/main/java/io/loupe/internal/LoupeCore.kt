@@ -46,17 +46,17 @@ internal class LoupeCore private constructor(val app: Application, val config: L
         PanelRegistry.attach(app.getSharedPreferences("loupe_values", Context.MODE_PRIVATE))
         app.registerActivityLifecycleCallbacks(tracker)
         if (config.catchCrashes) CrashHandler.install(this)
-        crashes.load()
         captures.refresh()
         timeline.add(TimelineEvent.Type.APP, "App started")
-        // Notification channels and the launcher shortcut are system calls that take milliseconds: keep them off app startup.
+        // Saved crashes (JSON parsing), notification channels and the launcher shortcut take milliseconds: keep them off app startup.
         scope.launch(Dispatchers.IO) {
             try {
+                crashes.load()
                 notifier.start()
                 Shortcuts.publish(app)
                 crashes.unseen()?.let { notifier.crashFromLastSession(it) }
             } catch (t: Throwable) {
-                Log.e("Loupe", "Loupe failed to start notifications", t) // Loupe must never break the host app.
+                Log.e("Loupe", "Loupe failed to finish starting", t) // Loupe must never break the host app.
             }
         }
     }

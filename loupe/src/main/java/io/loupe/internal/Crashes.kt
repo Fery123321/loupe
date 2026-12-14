@@ -71,13 +71,13 @@ internal class CrashStore(private val dir: File, private val prefs: SharedPrefer
     fun delete(report: CrashReport) {
         report.file.delete()
         if (prefs.getString(KEY_UNSEEN, null) == report.file.name) markSeen()
-        load()
+        _items.value = _items.value.filter { it.file != report.file }
     }
 
     fun clear() {
         dir.listFiles()?.forEach { it.delete() }
         markSeen()
-        load()
+        _items.value = emptyList()
     }
 
     /** Called from the crashing thread: must be synchronous and must not throw. */
