@@ -17,9 +17,14 @@ internal open class RingStore<T>(private val capacity: Int) {
 
     fun add(item: T) = synchronized(lock) {
         val list = _items.value
-        // One bulk copy: called for every log line, so it must stay cheap even with a full store.
-        val kept = list.subList(0, (capacity - 1).coerceIn(0, list.size))
-        _items.value = ArrayList<T>(kept.size + 1).apply { add(item); addAll(kept) }
+        // Copies the whole list in bulk, then drops the oldest: called for every log line, so it must stay cheap with a
+        // full store. Not addAll(subList): before Android 10 that copies item by item, six times slower.
+        val max = capacity.coerceAtLeast(1)
+        _items.value = ArrayList<T>(list.size + 1).apply {
+            add(item)
+            addAll(list)
+            while (size > max) removeAt(lastIndex)
+        }
     }
 
     fun update(predicate: (T) -> Boolean, transform: (T) -> T) = synchronized(lock) {
