@@ -4,14 +4,15 @@ package io.loupe.ui
 
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
@@ -205,38 +206,44 @@ internal fun RuleEditorScreen(core: LoupeCore, a: Actions, initial: MockRule?) {
             ) { Text("Save and enable") }
         },
     ) { pad ->
-        LazyColumn(contentPadding = pad) {
-            item {
-                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("Name (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text("Method", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("ANY", "GET", "POST", "PUT", "PATCH", "DELETE").forEach { m ->
-                            FilterChip(selected = method == m, onClick = { method = m }, label = { Text(m) })
+        // Not contentPadding: the list must end above the bottom bar (and the keyboard under it), or a focused field stays hidden.
+        BoxWithConstraints(Modifier.padding(pad)) {
+            // A fixed height that always fits above the keyboard: the body field then scrolls itself to keep the
+            // cursor and a dragged selection handle in view. A field that grew with its text would push them
+            // off screen, since the list does not follow a growing field.
+            val bodyHeight = (maxHeight - 24.dp).coerceIn(96.dp, 360.dp)
+            LazyColumn(Modifier.fillMaxSize()) {
+                item {
+                    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(name, { name = it }, label = { Text("Name (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Text("Method", style = MaterialTheme.typography.labelLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("ANY", "GET", "POST", "PUT", "PATCH", "DELETE").forEach { m ->
+                                FilterChip(selected = method == m, onClick = { method = m }, label = { Text(m) })
+                            }
                         }
-                    }
-                    OutlinedTextField(url, { url = it }, label = { Text("URL contains") }, supportingText = { Text("e.g. /v1/profile — empty matches every request") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text("Status code", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("200", "201", "204", "400", "401", "403", "404", "409", "422", "429", "500", "502", "503").forEach { c ->
-                            FilterChip(selected = code == c, onClick = { code = c }, label = { Text(c) })
+                        OutlinedTextField(url, { url = it }, label = { Text("URL contains") }, supportingText = { Text("e.g. /v1/profile — empty matches every request") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Text("Status code", style = MaterialTheme.typography.labelLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("200", "201", "204", "400", "401", "403", "404", "409", "422", "429", "500", "502", "503").forEach { c ->
+                                FilterChip(selected = code == c, onClick = { code = c }, label = { Text(c) })
+                            }
                         }
+                        OutlinedTextField(
+                            code, { code = it.filter(Char::isDigit).take(3) }, label = { Text("Custom status code") }, singleLine = true,
+                            isError = !valid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            delay, { delay = it.filter(Char::isDigit).take(6) }, label = { Text("Delay before responding (ms)") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(type, { type = it }, label = { Text("Content-Type") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            body, { body = it }, label = { Text("Response body") },
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
+                            modifier = Modifier.fillMaxWidth().height(bodyHeight),
+                        )
                     }
-                    OutlinedTextField(
-                        code, { code = it.filter(Char::isDigit).take(3) }, label = { Text("Custom status code") }, singleLine = true,
-                        isError = !valid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        delay, { delay = it.filter(Char::isDigit).take(6) }, label = { Text("Delay before responding (ms)") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(type, { type = it }, label = { Text("Content-Type") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(
-                        body, { body = it }, label = { Text("Response body") }, minLines = 6,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
-                        // Bounded height: the field then scrolls itself to follow a dragged selection handle.
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                    )
                 }
             }
         }
@@ -269,7 +276,8 @@ internal fun PanelScreen(core: LoupeCore, a: Actions) {
             Column(Modifier.padding(pad)) { EmptyState("No options yet", "Developers: declare them with Loupe.toggle / choice / text / slider / action / info.") }
             return@LoupeScreen
         }
-        LazyColumn(contentPadding = pad) {
+        // Not contentPadding: text options must scroll above the keyboard, not stay hidden behind it.
+        LazyColumn(Modifier.padding(pad)) {
             items.groupBy { it.section }.forEach { (section, list) ->
                 item { SectionTitle(section) }
                 list.forEach { item -> item { PanelRow(item, core) { changed(item) } } }

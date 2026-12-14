@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The keyboard no longer covers the field you are typing in: the mock editor, the bug report form and the Developer panel's text options scroll it into view above the keyboard and the bottom button. The mock body field fits the space left above the keyboard and scrolls inside itself.
+
 ## 1.0.3 — 2026-12-13
 
 - Selecting a long body now follows your finger: dragging a selection handle down scrolls the body (request/response detail and the mock editor) instead of stopping at the bottom of the screen. Line numbers are never part of the copied text.

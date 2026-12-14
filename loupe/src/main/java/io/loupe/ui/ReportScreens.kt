@@ -132,7 +132,8 @@ internal fun BugReportScreen(core: LoupeCore, a: Actions, attach: String?, crash
             }
         },
     ) { pad ->
-        LazyColumn(contentPadding = pad) {
+        // Not contentPadding: the list must end above the bottom bar (and the keyboard under it), or a focused field stays hidden.
+        LazyColumn(Modifier.padding(pad)) {
             item {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
