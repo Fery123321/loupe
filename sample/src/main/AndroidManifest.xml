@@ -5,17 +5,20 @@
 
     <application
         android:name=".SampleApp"
-        android:label="Loupe Sample"
+        android:label="Top Books"
         android:icon="@android:drawable/sym_def_app_icon"
         android:theme="@style/Sample.Theme"
         android:usesCleartextTraffic="true">
 
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".BooksActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Every Loupe feature on one screen: sample requests, logs, a crash. Opened from the app's ⋮ menu. -->
+        <activity android:name=".MainActivity" android:label="Debug playground" />
 
         <activity android:name=".CheckoutActivity" android:label="Checkout" />
     </application>

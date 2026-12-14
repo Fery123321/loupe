@@ -23,7 +23,7 @@ loupe/
     DeviceInfo, Tools      device info, slow animations, night mode, restart, clear data, logcat
   io.loupe.ui              Compose: LoupeActivity (simple back stack) + screens
 loupe-noop/                identical API, everything empty
-sample/                    sample app (Views + Fragments, OkHttp, Timber, panel)
+sample/                    sample app: book chart (Compose, BookRank API) + playground (Views + Fragments, OkHttp, Timber, panel)
 ```
 
 ## Design decisions

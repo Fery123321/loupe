@@ -91,7 +91,7 @@ Three lines (plus the JitPack repository) and you're done. No `if (BuildConfig.D
 ```
 loupe/          main library (debug)
 loupe-noop/     empty version for release (identical API)
-sample/         sample app: every feature on one screen
+sample/         sample app: a real book-chart app, plus a playground with every feature
 docs/           documentation
 ```
 
