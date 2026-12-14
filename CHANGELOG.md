@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Faster request detail on slow phones: bodies are formatted and coloured off the main thread, the detail no longer redraws when other requests come in, and very large bodies show their first 40,000 characters (Copy and Share still give everything). On a Xiaomi Mi A1, janky frames while opening and scrolling a 256 KB response dropped from about 57% to about 7%.
+- Network search runs off the main thread, so searching inside bodies stays smooth with many large requests.
 - Request detail: swipe left or right to switch between Overview, Request and Response. A body that scrolls sideways scrolls first, and the page turns once it reaches its edge.
 - The keyboard no longer covers the field you are typing in: the mock editor, the bug report form and the Developer panel's text options scroll it into view above the keyboard and the bottom button. The mock body field fits the space left above the keyboard and scrolls inside itself.
 

@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -85,9 +86,12 @@ import io.loupe.internal.LoupeCore
 import io.loupe.internal.MockRule
 import io.loupe.internal.TokenType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import okio.utf8Size
 
 private enum class NetFilter(val label: String, val test: (HttpTransaction) -> Boolean) {
     All("All", { true }),
@@ -107,9 +111,9 @@ internal fun NetworkListScreen(core: LoupeCore, a: Actions) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val q = query.trim()
-    val shown = all.filter { t ->
-        filter.test(t) && (q.isEmpty() || t.url.contains(q, true) || t.method.equals(q, true) || t.statusText == q ||
-            (q.length >= 3 && (t.responseBody?.contains(q, true) == true || t.requestBody?.contains(q, true) == true)))
+    // Searching bodies can mean megabytes of text, so filter off the main thread; the last result stays until the new one is ready.
+    val shown by produceState(remember { all.filter { matches(it, filter, q, searchBodies = false) } }, all, filter, q) {
+        value = withContext(Dispatchers.Default) { all.filter { matches(it, filter, q, searchBodies = true) } }
     }
     LoupeScreen(
         title = "Network",
@@ -155,6 +159,10 @@ internal fun NetworkListScreen(core: LoupeCore, a: Actions) {
     }
 }
 
+private fun matches(t: HttpTransaction, filter: NetFilter, q: String, searchBodies: Boolean): Boolean =
+    filter.test(t) && (q.isEmpty() || t.url.contains(q, true) || t.method.equals(q, true) || t.statusText == q ||
+        (searchBodies && q.length >= 3 && (t.responseBody?.contains(q, true) == true || t.requestBody?.contains(q, true) == true)))
+
 @Composable
 private fun TransactionRow(t: HttpTransaction, onClick: () -> Unit) {
     Row(
@@ -182,8 +190,9 @@ private fun TransactionRow(t: HttpTransaction, onClick: () -> Unit) {
 
 @Composable
 internal fun NetworkDetailScreen(core: LoupeCore, a: Actions, id: Long) {
-    val all by core.networkStore.items.collectAsState()
-    val t = all.firstOrNull { it.id == id }
+    // Only this transaction: other requests coming in must not recompose the detail.
+    val t = remember(id) { core.networkStore.items.map { list -> list.firstOrNull { it.id == id } }.distinctUntilChanged() }
+        .collectAsState(remember(id) { core.networkStore.find(id) }).value
     val context = LocalContext.current
     val pager = rememberPagerState { 3 }
     val scope = rememberCoroutineScope()
@@ -377,6 +386,7 @@ private fun Headers(headers: List<Pair<String, String>>) {
 
 private const val COLLAPSE_HEADERS_ABOVE = 4
 private const val MAX_HIGHLIGHT_CHARS = 30_000
+private const val MAX_SHOWN_CHARS = 40_000
 
 @Composable
 private fun Body(body: String?, image: ByteArray?) {
@@ -394,17 +404,22 @@ private fun Body(body: String?, image: ByteArray?) {
         Text("Empty", Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
-    val pretty = remember(body) { Format.prettyJson(body) }
-    val kind = when {
-        pretty.trimStart().let { it.startsWith("{") || it.startsWith("[") } -> "JSON"
-        Highlighter.isForm(body) -> "Form"
-        else -> "Text"
+    val dark = isSystemInDarkTheme()
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    // Formatting and colouring a large body takes long on a slow phone: do it off the main thread.
+    val code by produceState<CodeText?>(null, body, dark, muted) {
+        value = withContext(Dispatchers.Default) { CodeText.of(body, dark, muted) }
     }
     var wrap by rememberSaveable { mutableStateOf(false) }
-    SectionHeader("Body", "$kind · ${Format.bytes(body.toByteArray().size.toLong())}", copyLabel = "Body", copyText = pretty) {
+    val c = code
+    if (c == null) {
+        SectionHeader("Body", "Formatting…")
+        return
+    }
+    SectionHeader("Body", "${c.kind} · ${c.size}", copyLabel = "Body", copyText = c.pretty) {
         TextButton(onClick = { wrap = !wrap }) { Text(if (wrap) "No wrap" else "Wrap") }
     }
-    CodeView(pretty, wrap)
+    CodeView(c, wrap)
     Spacer(Modifier.height(24.dp))
 }
 
@@ -445,36 +460,10 @@ private fun SectionHeader(
  * Its height is capped for the same reason (the field only scrolls inside a bounded height).
  */
 @Composable
-private fun CodeView(text: String, wrap: Boolean) {
-    val shown = remember(text) {
-        if (text.length > 120_000) text.take(120_000) + "\n… (${text.length - 120_000} more characters, use Copy or Share to get everything)" else text
-    }
-    val dark = isSystemInDarkTheme()
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val annotated = remember(shown, dark) {
-        val key = if (dark) Color(0xFFA5B4FC) else Color(0xFF4338CA)
-        val string = if (dark) Color(0xFF86EFAC) else Color(0xFF15803D)
-        val number = if (dark) Color(0xFFFDBA74) else Color(0xFFC2410C)
-        val literal = if (dark) Color(0xFFF9A8D4) else Color(0xFFBE185D)
-        buildAnnotatedString {
-            append(shown)
-            // One span per token: past this size colouring costs more than it helps, so show plain text.
-            if (shown.length > MAX_HIGHLIGHT_CHARS) return@buildAnnotatedString
-            Highlighter.tokens(shown).forEach { tk ->
-                val style = when (tk.type) {
-                    TokenType.KEY -> SpanStyle(color = key, fontWeight = FontWeight.SemiBold)
-                    TokenType.STRING -> SpanStyle(color = string)
-                    TokenType.NUMBER -> SpanStyle(color = number)
-                    TokenType.LITERAL -> SpanStyle(color = literal, fontWeight = FontWeight.SemiBold)
-                    TokenType.PUNCTUATION -> SpanStyle(color = muted)
-                }
-                addStyle(style, tk.start, tk.end)
-            }
-        }
-    }
-    // Built once per body: the field re-runs (and validates) a new transformation on every selection change.
-    val transformation = remember(annotated, wrap, muted) {
-        val transformed = if (wrap) TransformedText(annotated, OffsetMapping.Identity) else withLineNumbers(annotated, muted.copy(alpha = 0.55f))
+private fun CodeView(code: CodeText, wrap: Boolean) {
+    val shown = code.shown
+    val transformation = remember(code, wrap) {
+        val transformed = if (wrap) code.plain else code.numbered
         VisualTransformation { transformed }
     }
     // Only the selection changes: the field is read-only, so the text always stays `shown`.
@@ -505,6 +494,58 @@ private fun CodeView(text: String, wrap: Boolean) {
                 .onFocusChanged { if (it.isFocused) scope.launch { wholeBox.bringIntoView() } }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         )
+    }
+}
+
+/** A body ready to show: pretty-printed, coloured, with and without line numbers. Pure data, built off the main thread. */
+private class CodeText(
+    val pretty: String,
+    val shown: String,
+    val kind: String,
+    val size: String,
+    val plain: TransformedText,
+    val numbered: TransformedText,
+) {
+    companion object {
+        fun of(body: String, dark: Boolean, muted: Color): CodeText {
+            val pretty = Format.prettyJson(body)
+            val kind = when {
+                pretty.trimStart().let { it.startsWith("{") || it.startsWith("[") } -> "JSON"
+                Highlighter.isForm(body) -> "Form"
+                else -> "Text"
+            }
+            val shown = if (pretty.length > MAX_SHOWN_CHARS) {
+                pretty.take(MAX_SHOWN_CHARS) + "\n… (${pretty.length - MAX_SHOWN_CHARS} more characters, use Copy or Share to get everything)"
+            } else {
+                pretty
+            }
+            val annotated = highlight(shown, dark, muted)
+            return CodeText(
+                pretty, shown, kind, Format.bytes(body.utf8Size()),
+                TransformedText(annotated, OffsetMapping.Identity), withLineNumbers(annotated, muted.copy(alpha = 0.55f)),
+            )
+        }
+
+        private fun highlight(text: String, dark: Boolean, muted: Color): AnnotatedString = buildAnnotatedString {
+            append(text)
+            // One span per token: past this size colouring costs more than it helps, so show plain text.
+            if (text.length > MAX_HIGHLIGHT_CHARS) return@buildAnnotatedString
+            val key = SpanStyle(color = if (dark) Color(0xFFA5B4FC) else Color(0xFF4338CA), fontWeight = FontWeight.SemiBold)
+            val string = SpanStyle(color = if (dark) Color(0xFF86EFAC) else Color(0xFF15803D))
+            val number = SpanStyle(color = if (dark) Color(0xFFFDBA74) else Color(0xFFC2410C))
+            val literal = SpanStyle(color = if (dark) Color(0xFFF9A8D4) else Color(0xFFBE185D), fontWeight = FontWeight.SemiBold)
+            val punctuation = SpanStyle(color = muted)
+            Highlighter.tokens(text).forEach { tk ->
+                val style = when (tk.type) {
+                    TokenType.KEY -> key
+                    TokenType.STRING -> string
+                    TokenType.NUMBER -> number
+                    TokenType.LITERAL -> literal
+                    TokenType.PUNCTUATION -> punctuation
+                }
+                addStyle(style, tk.start, tk.end)
+            }
+        }
     }
 }
 
