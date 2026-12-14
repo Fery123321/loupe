@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Less work inside the app: redacting a 256 KB response takes a quarter of the time (one pass per body format instead of one per key), and `Loupe.install` no longer makes system calls on the main thread (notification channels and the launcher shortcut are set up in the background), cutting its time by about two thirds.
+- The Logs screen filters off the main thread, and the status notification counts entries off the main thread.
 - Faster request detail on slow phones: bodies are formatted and coloured off the main thread, the detail no longer redraws when other requests come in, and very large bodies show their first 40,000 characters (Copy and Share still give everything). On a Xiaomi Mi A1, janky frames while opening and scrolling a 256 KB response dropped from about 57% to about 7%.
 - Network search runs off the main thread, so searching inside bodies stays smooth with many large requests.
 - Request detail: swipe left or right to switch between Overview, Request and Response. A body that scrolls sideways scrolls first, and the page turns once it reaches its edge.

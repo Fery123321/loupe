@@ -83,26 +83,29 @@ internal class Redactor(headers: Set<String>, bodyKeys: Set<String>) {
     private val headerNames = headers.map { it.lowercase() }.toSet()
     // Header names are body keys too: many APIs echo headers or return tokens in JSON.
     private val allBodyKeys = (bodyKeys + headers).map { it.lowercase() }.toSet()
-    private val jsonPatterns = allBodyKeys.map { key ->
-        Regex("(\"" + Regex.escape(key) + "\"\\s*:\\s*)(\"(?:[^\"\\\\]|\\\\.)*\"|-?\\d+(?:\\.\\d+)?|true|false|null)", RegexOption.IGNORE_CASE)
+    // One pattern per body format, matching any of the keys: a single pass over a large body instead of one per key.
+    private val jsonPattern = anyKey(allBodyKeys) { keys ->
+        "(\"(?:$keys)\"\\s*:\\s*)(\"(?:[^\"\\\\]|\\\\.)*\"|-?\\d+(?:\\.\\d+)?|true|false|null)"
     }
     // JSON embedded as a string inside JSON: {"data":"{\"password\":\"x\"}"}
-    private val escapedJsonPatterns = allBodyKeys.map { key ->
-        Regex("(\\\\\"" + Regex.escape(key) + "\\\\\"\\s*:\\s*)(\\\\\"[^\"]*?\\\\\"|-?\\d+(?:\\.\\d+)?|true|false|null)", RegexOption.IGNORE_CASE)
+    private val escapedJsonPattern = anyKey(allBodyKeys) { keys ->
+        "(\\\\\"(?:$keys)\\\\\"\\s*:\\s*)(\\\\\"[^\"]*?\\\\\"|-?\\d+(?:\\.\\d+)?|true|false|null)"
     }
-    private val formPatterns = bodyKeys.map { key ->
-        Regex("(^|&)(" + Regex.escape(key) + ")=([^&]*)", RegexOption.IGNORE_CASE)
-    }
+    private val formPattern = anyKey(bodyKeys) { keys -> "(^|&)($keys)=([^&]*)" }
 
     fun header(name: String, value: String): String = if (name.lowercase() in headerNames) MASK else value
 
     fun body(text: String): String {
         var out = text
-        jsonPatterns.forEach { p -> out = p.replace(out) { m -> m.groupValues[1] + "\"$MASK\"" } }
-        escapedJsonPatterns.forEach { p -> out = p.replace(out) { m -> m.groupValues[1] + "\\\"$MASK\\\"" } }
-        formPatterns.forEach { p -> out = p.replace(out) { m -> m.groupValues[1] + m.groupValues[2] + "=" + MASK } }
+        // Skip a pattern when the text cannot contain what it looks for.
+        if ('"' in out) jsonPattern?.let { p -> out = p.replace(out) { m -> m.groupValues[1] + "\"$MASK\"" } }
+        if ("\\\"" in out) escapedJsonPattern?.let { p -> out = p.replace(out) { m -> m.groupValues[1] + "\\\"$MASK\\\"" } }
+        if ('=' in out) formPattern?.let { p -> out = p.replace(out) { m -> m.groupValues[1] + m.groupValues[2] + "=" + MASK } }
         return out
     }
+
+    private fun anyKey(keys: Set<String>, pattern: (String) -> String): Regex? =
+        if (keys.isEmpty()) null else Regex(pattern(keys.joinToString("|") { Regex.escape(it) }), RegexOption.IGNORE_CASE)
 
     companion object {
         const val MASK = "•••"

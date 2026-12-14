@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -43,6 +44,8 @@ import io.loupe.internal.Files
 import io.loupe.internal.Format
 import io.loupe.internal.LogEntry
 import io.loupe.internal.TimelineEvent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal fun levelColor(l: LoupeLevel): Color = when (l) {
     LoupeLevel.VERBOSE -> Gray
@@ -58,10 +61,17 @@ internal fun LogsScreen(core: LoupeCore, a: Actions) {
     var query by rememberSaveable { mutableStateOf("") }
     var minLevel by rememberSaveable { mutableStateOf(LoupeLevel.VERBOSE) }
     val context = LocalContext.current
-    val shown = all.filter { it.level >= minLevel && (query.isBlank() || it.message.contains(query, true) || it.tag?.contains(query, true) == true) }
+    // Up to thousands of entries: filter off the main thread; the last result stays until the new one is ready.
+    val shown by produceState(remember { all.filter { matches(it, minLevel, query) } }, all, minLevel, query) {
+        value = withContext(Dispatchers.Default) { all.filter { matches(it, minLevel, query) } }
+    }
+    // Entries per level, counted once per change instead of once per chip.
+    val atLeast = remember(all) {
+        IntArray(LoupeLevel.entries.size).also { n -> all.forEach { e -> for (l in 0..e.level.ordinal) n[l]++ } }
+    }
     LoupeScreen(
         title = "Logs",
-        subtitle = all.count { it.level == LoupeLevel.ERROR }.let { e -> "${all.size} ${plural(all.size, "entry", "entries")} · $e ${plural(e, "error", "errors")}" },
+        subtitle = atLeast[LoupeLevel.ERROR.ordinal].let { e -> "${all.size} ${plural(all.size, "entry", "entries")} · $e ${plural(e, "error", "errors")}" },
         onBack = a.back,
         actions = {
             IconButton(onClick = { Files.shareText(context, "App logs", shown.reversed().joinToString("\n") { it.format() }) }) {
@@ -76,7 +86,7 @@ internal fun LogsScreen(core: LoupeCore, a: Actions) {
                 LoupeLevel.entries.forEach { l ->
                     FilterChip(
                         selected = minLevel == l, onClick = { minLevel = l },
-                        label = { Text(if (l == LoupeLevel.VERBOSE) "All" else "${l.name.lowercase().replaceFirstChar { it.uppercase() }}+ (${all.count { it.level >= l }})") },
+                        label = { Text(if (l == LoupeLevel.VERBOSE) "All" else "${l.name.lowercase().replaceFirstChar { it.uppercase() }}+ (${atLeast[l.ordinal]})") },
                     )
                 }
             }
@@ -93,6 +103,9 @@ internal fun LogsScreen(core: LoupeCore, a: Actions) {
         }
     }
 }
+
+private fun matches(e: LogEntry, minLevel: LoupeLevel, query: String): Boolean =
+    e.level >= minLevel && (query.isBlank() || e.message.contains(query, true) || e.tag?.contains(query, true) == true)
 
 @Composable
 private fun LogRow(e: LogEntry) {

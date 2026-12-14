@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import java.io.File
 
 /** Everything Loupe owns at runtime. Created once by [install]. */
@@ -48,9 +49,16 @@ internal class LoupeCore private constructor(val app: Application, val config: L
         crashes.load()
         captures.refresh()
         timeline.add(TimelineEvent.Type.APP, "App started")
-        notifier.start()
-        Shortcuts.publish(app)
-        crashes.unseen()?.let { notifier.crashFromLastSession(it) }
+        // Notification channels and the launcher shortcut are system calls that take milliseconds: keep them off app startup.
+        scope.launch(Dispatchers.IO) {
+            try {
+                notifier.start()
+                Shortcuts.publish(app)
+                crashes.unseen()?.let { notifier.crashFromLastSession(it) }
+            } catch (t: Throwable) {
+                Log.e("Loupe", "Loupe failed to start notifications", t) // Loupe must never break the host app.
+            }
+        }
     }
 
     /** Opens the Loupe UI, optionally on a specific [route] (see [LoupeActivity.EXTRA_ROUTE]). */

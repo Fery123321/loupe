@@ -18,6 +18,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import io.loupe.R
 import io.loupe.ui.LoupeActivity
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,7 +52,8 @@ internal class Notifier(private val core: LoupeCore) {
             })
         }
         if (!core.config.showNotification) return
-        core.scope.launch {
+        // Counting entries and posting the notification are not UI work: keep them off the main thread.
+        core.scope.launch(Dispatchers.Default) {
             // permission is a trigger too, so the status notification appears as soon as it is granted.
             combine(core.networkStore.items, core.simulator.state, core.logs.items, permission) { tx, sim, logs, _ ->
                 Triple(tx, sim, logs.count { it.level >= io.loupe.LoupeLevel.ERROR })
