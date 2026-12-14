@@ -17,7 +17,9 @@ internal open class RingStore<T>(private val capacity: Int) {
 
     fun add(item: T) = synchronized(lock) {
         val list = _items.value
-        _items.value = if (list.size >= capacity) listOf(item) + list.dropLast(list.size - capacity + 1) else listOf(item) + list
+        // One bulk copy: called for every log line, so it must stay cheap even with a full store.
+        val kept = list.subList(0, (capacity - 1).coerceIn(0, list.size))
+        _items.value = ArrayList<T>(kept.size + 1).apply { add(item); addAll(kept) }
     }
 
     fun update(predicate: (T) -> Boolean, transform: (T) -> T) = synchronized(lock) {
