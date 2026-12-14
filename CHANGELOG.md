@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.4 — 2026-12-14
 
 - Saved crash reports are loaded in the background instead of during app startup: with 20 saved crashes this took 75–113 ms of the main thread on an emulator every time the app started. Deleting a crash no longer re-reads all the others.
 - Stopping a screen recording no longer freezes the app: the recorder finishes the video on a background thread (it held the main thread for 1.4 s on a Xiaomi Mi A1). A stopped recording is also saved once, instead of running the stop twice (and possibly adding the timeline entry and notification twice).

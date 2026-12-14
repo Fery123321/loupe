@@ -20,8 +20,8 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    debugImplementation("com.github.Fery123321.loupe:loupe:1.0.3")
-    releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.3")
+    debugImplementation("com.github.Fery123321.loupe:loupe:1.0.4")
+    releaseImplementation("com.github.Fery123321.loupe:loupe-noop:1.0.4")
 }
 ```
 
