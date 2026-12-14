@@ -100,6 +100,7 @@ internal class ScreenRecordService : Service() {
     private var display: VirtualDisplay? = null
     private var output: File? = null
     private var startedAt = 0L
+    private var stopping = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -113,6 +114,7 @@ internal class ScreenRecordService : Service() {
 
     private fun start(intent: Intent) {
         val core = LoupeCore.instance ?: return stopSelf()
+        stopping = false
         val notification = core.notifier.recordingNotification()
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0
         ServiceCompat.startForeground(this, Notifier.ID_RECORDING, notification, type)
@@ -126,7 +128,7 @@ internal class ScreenRecordService : Service() {
             val mp = mpm.getMediaProjection(resultCode, data) ?: return stopSelf()
             projection = mp
             mp.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() = stopRecording()
+                override fun onStop() { if (projection === mp) stopRecording() } // not a newer recording's
             }, Handler(Looper.getMainLooper()))
 
             val metrics = resources.displayMetrics
@@ -159,29 +161,48 @@ internal class ScreenRecordService : Service() {
         }
     }
 
+    /** Runs once per recording: stopping the projection calls [MediaProjection.Callback.onStop], which lands here again. */
     private fun stopRecording() {
+        if (stopping) return
+        stopping = true
         val core = LoupeCore.instance
+        val rec = recorder
+        val disp = display
+        val proj = projection
         val file = output
-        val ok = runCatching { recorder?.stop() }.isSuccess
-        cleanup()
+        val seconds = (System.currentTimeMillis() - startedAt) / 1000
+        recorder = null; display = null; projection = null; output = null
         core?.recording?.value = false
-        if (core != null && file != null) {
-            if (!ok || file.length() == 0L) file.delete()
-            core.captures.refresh()
-            if (file.exists()) {
-                core.timeline.add(TimelineEvent.Type.APP, "Screen recording saved (${(System.currentTimeMillis() - startedAt) / 1000} s)")
-                core.notifier.recordingSaved(file)
+        // MediaRecorder.stop waits for the encoder to finish the file: over a second on a slow phone, so not on the main thread.
+        Thread {
+            val ok = runCatching { rec?.stop() }.isSuccess
+            release(rec, disp, proj)
+            if (core != null && file != null) {
+                if (!ok || file.length() == 0L) file.delete()
+                core.captures.refresh()
+                if (file.exists()) {
+                    core.timeline.add(TimelineEvent.Type.APP, "Screen recording saved ($seconds s)")
+                    core.notifier.recordingSaved(file)
+                }
             }
-        }
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+            Handler(Looper.getMainLooper()).post {
+                if (recorder == null) { // unless a new recording started meanwhile
+                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+            }
+        }.start()
     }
 
     private fun cleanup() {
-        runCatching { recorder?.release() }
-        runCatching { display?.release() }
-        runCatching { projection?.stop() }
+        release(recorder, display, projection)
         recorder = null; display = null; projection = null
+    }
+
+    private fun release(rec: MediaRecorder?, disp: VirtualDisplay?, proj: MediaProjection?) {
+        runCatching { rec?.release() }
+        runCatching { disp?.release() }
+        runCatching { proj?.stop() }
     }
 
     override fun onDestroy() {

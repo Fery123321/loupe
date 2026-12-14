@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Stopping a screen recording no longer freezes the app: the recorder finishes the video on a background thread (it held the main thread for 1.4 s on a Xiaomi Mi A1). A stopped recording is also saved once, instead of running the stop twice (and possibly adding the timeline entry and notification twice).
 - Adding a log line no longer copies the whole log list item by item: with a full store (3000 logs), `Loupe.d` costs about 15 µs instead of 93 µs, and a log through `LoupeTimberTree` about 38 µs instead of 62 µs. The same applies to network and timeline entries.
 - Bug reports and HAR exports are written to the file one entry at a time instead of being built in memory first: with 500 requests (100 of them 256 KB), building a report took 0.7 s instead of 2.2 s and peaked at about 12 MB of memory instead of about 100 MB, which could run small phones out of memory. In the text network log, bodies over 64 KB are kept as captured instead of re-formatted.
 - The bubble redraws only when what it shows changes (badge, colour, visibility), not on every network update: 1 redraw instead of 17 while opening a few screens of the sample app.
