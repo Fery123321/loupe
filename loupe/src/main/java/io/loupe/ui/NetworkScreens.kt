@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -44,7 +47,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -183,7 +185,8 @@ internal fun NetworkDetailScreen(core: LoupeCore, a: Actions, id: Long) {
     val all by core.networkStore.items.collectAsState()
     val t = all.firstOrNull { it.id == id }
     val context = LocalContext.current
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val pager = rememberPagerState { 3 }
+    val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
     if (t == null) {
         LoupeScreen("Request", a.back) { pad -> Column(Modifier.padding(pad)) { EmptyState("This request was cleared") } }
@@ -227,22 +230,24 @@ internal fun NetworkDetailScreen(core: LoupeCore, a: Actions, id: Long) {
         },
     ) { pad ->
         Column(Modifier.padding(pad)) {
-            TabRow(selectedTabIndex = tab) {
+            TabRow(selectedTabIndex = pager.currentPage) {
                 listOf("Overview", "Request", "Response").forEachIndexed { i, label ->
-                    Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
+                    Tab(selected = pager.currentPage == i, onClick = { scope.launch { pager.animateScrollToPage(i) } }, text = { Text(label) })
                 }
             }
-            LazyColumn(Modifier.fillMaxWidth()) {
-                when (tab) {
-                    0 -> item { Overview(t) }
-                    // Distinct keys so Show/Wrap state is not carried between the Request and Response tabs.
-                    1 -> {
-                        item(key = "request-headers") { Headers(t.requestHeaders) }
-                        item(key = "request-body") { Body(t.requestBody, null) }
-                    }
-                    else -> {
-                        item(key = "response-headers") { Headers(t.responseHeaders) }
-                        item(key = "response-body") { Body(t.responseBody, t.responseImage) }
+            // Swipe between tabs. A body that scrolls sideways scrolls first; the page turns once it reaches its edge.
+            HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+                LazyColumn(Modifier.fillMaxSize()) {
+                    when (page) {
+                        0 -> item { Overview(t) }
+                        1 -> {
+                            item { Headers(t.requestHeaders) }
+                            item { Body(t.requestBody, null) }
+                        }
+                        else -> {
+                            item { Headers(t.responseHeaders) }
+                            item { Body(t.responseBody, t.responseImage) }
+                        }
                     }
                 }
             }

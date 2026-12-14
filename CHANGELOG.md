@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Request detail: swipe left or right to switch between Overview, Request and Response. A body that scrolls sideways scrolls first, and the page turns once it reaches its edge.
 - The keyboard no longer covers the field you are typing in: the mock editor, the bug report form and the Developer panel's text options scroll it into view above the keyboard and the bottom button. The mock body field fits the space left above the keyboard and scrolls inside itself.
 
 ## 1.0.3 — 2026-12-13
