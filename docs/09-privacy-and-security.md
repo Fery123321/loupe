@@ -14,6 +14,7 @@
 | JSON bodies | Keys in `redactBodyKeys` **and** `redactHeaders` → value `"•••"` (string, number, boolean, null) at any depth |
 | JSON inside a string | E.g. `{"data":"{\"password\":\"x\"}"}` (common with servers that echo the request) → also redacted |
 | Forms (`a=1&password=x`) | Fields in `redactBodyKeys` → `password=•••` |
+| Taps in the timeline | Text fields are recorded by their hint, never by what was typed |
 | URL / query string | **Not** redacted. Don't put tokens in query strings. |
 
 Defaults:

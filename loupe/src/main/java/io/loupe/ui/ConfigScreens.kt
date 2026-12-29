@@ -17,13 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -31,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarDuration
@@ -51,6 +48,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -74,25 +72,25 @@ internal fun SimulatorScreen(core: LoupeCore, a: Actions) {
     val s by core.simulator.state.collectAsState()
     LoupeScreen(
         title = "Network simulator",
-        subtitle = if (s.isActive) "ON · ${s.describe()}" else "Off — requests go to the real server",
+        subtitle = if (s.isActive) s.describe() else "Off, requests go to the real server",
         onBack = a.back,
         actions = { TextButton(onClick = { core.simulator.turnOff() }, enabled = s.isActive) { Text("Turn all off") } },
     ) { pad ->
         LazyColumn(contentPadding = pad) {
             item {
                 Text(
-                    "Affects every request that goes through LoupeInterceptor. Settings survive app restarts, and the bubble turns orange while anything is on.",
+                    "Applies to all requests made through LoupeInterceptor and stays on after a restart. The bubble is orange while anything here is on.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp),
                 )
             }
-            item { SectionTitle("Quick presets") }
+            item { SectionTitle("Presets") }
             item {
-                FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Preset("Offline", s.offline && s.delayMs == 0 && s.failureRate == 0) { core.simulator.update { it.copy(offline = true, delayMs = 0, failureRate = 0) } }
                     Preset("Slow network (+3 s)", !s.offline && s.delayMs == 3000 && s.failureRate == 0) { core.simulator.update { it.copy(offline = false, delayMs = 3000, failureRate = 0) } }
-                    Preset("Flaky (30% fail)", !s.offline && s.failureRate == 30) { core.simulator.update { it.copy(offline = false, delayMs = 800, failureRate = 30) } }
-                    Preset("Timeout-ish (+15 s)", s.delayMs == 15000) { core.simulator.update { it.copy(offline = false, delayMs = 15000, failureRate = 0) } }
+                    Preset("Flaky (30% fail)", !s.offline && s.delayMs == 800 && s.failureRate == 30) { core.simulator.update { it.copy(offline = false, delayMs = 800, failureRate = 30) } }
+                    Preset("Timeout (+15 s)", !s.offline && s.delayMs == 15000 && s.failureRate == 0) { core.simulator.update { it.copy(offline = false, delayMs = 15000, failureRate = 0) } }
                 }
             }
             item { SectionTitle("Connection") }
@@ -102,22 +100,22 @@ internal fun SimulatorScreen(core: LoupeCore, a: Actions) {
                 }
             }
             item {
-                SliderRow("Extra delay", s.delayMs, 0..15000, 250, "ms") { v -> core.simulator.update { it.copy(delayMs = v) } }
+                SliderRow("Extra delay", s.delayMs, 0..15000, 250, "ms", highlight = s.delayMs > 0) { v -> core.simulator.update { it.copy(delayMs = v) } }
             }
             item {
-                SliderRow("Random failures", s.failureRate, 0..100, 5, "%") { v -> core.simulator.update { it.copy(failureRate = v) } }
+                SliderRow("Random failures", s.failureRate, 0..100, 5, "%", highlight = s.failureRate > 0) { v -> core.simulator.update { it.copy(failureRate = v) } }
             }
             item {
-                Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle("Mock responses (${s.rules.size})", Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.Bottom) {
+                    SectionTitle(if (s.rules.isEmpty()) "Mock responses" else "Mock responses (${s.rules.size})", Modifier.weight(1f))
                     TextButton(onClick = { a.navigate(Route.RuleEditor(null)) }) {
-                        Icon(Icons.Default.Add, contentDescription = null); Text("Add")
+                        Text("Add")
                     }
                 }
             }
             if (s.rules.isEmpty()) item {
                 Text(
-                    "Return any status code or body without changing the backend. Fastest way: open a request in Network › ⋮ › \"Mock this response…\".",
+                    "Answer a request with any status code or body, without the backend. To start from a real response, open the request in Network and choose \"Mock this response…\" in the ⋮ menu.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
@@ -154,16 +152,20 @@ internal fun SwitchRow(title: String, description: String?, checked: Boolean, on
 }
 
 @Composable
-private fun SliderRow(title: String, value: Int, range: IntRange, step: Int, unit: String, onChange: (Int) -> Unit) {
+private fun SliderRow(title: String, value: Int, range: IntRange, step: Int, unit: String, highlight: Boolean = false, onChange: (Int) -> Unit) {
     var local by remember(value) { mutableFloatStateOf(value.toFloat()) }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
         Row {
             Text(title, Modifier.weight(1f))
-            Text("${local.roundToInt()} $unit", fontWeight = FontWeight.Bold, color = if (local > 0) Orange else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${local.roundToInt()} $unit".trim(), fontWeight = FontWeight.SemiBold, color = if (highlight) Orange else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Slider(
             value = local,
-            onValueChange = { local = ((it / step).roundToInt() * step).toFloat() },
+            // Steps count from the start of the range, and both ends can always be reached.
+            onValueChange = { v ->
+                val snapped = range.first + ((v - range.first) / step).roundToInt() * step
+                local = (if (v >= range.last) range.last else snapped.coerceIn(range)).toFloat()
+            },
             onValueChangeFinished = { onChange(local.roundToInt()) },
             valueRange = range.first.toFloat()..range.last.toFloat(),
         )
@@ -222,17 +224,17 @@ internal fun RuleEditorScreen(core: LoupeCore, a: Actions, initial: MockRule?) {
                                 FilterChip(selected = method == m, onClick = { method = m }, label = { Text(m) })
                             }
                         }
-                        OutlinedTextField(url, { url = it }, label = { Text("URL contains") }, supportingText = { Text("e.g. /v1/profile — empty matches every request") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        Text("Status code", style = MaterialTheme.typography.labelLarge)
+                        OutlinedTextField(url, { url = it }, label = { Text("URL contains") }, supportingText = { Text("For example /v1/profile. Leave empty to match every request.") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            code, { code = it.filter(Char::isDigit).take(3) }, label = { Text("Status code") }, singleLine = true,
+                            isError = !valid, supportingText = if (valid) null else { { Text("A number from 100 to 599") } },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+                        )
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("200", "201", "204", "400", "401", "403", "404", "409", "422", "429", "500", "502", "503").forEach { c ->
                                 FilterChip(selected = code == c, onClick = { code = c }, label = { Text(c) })
                             }
                         }
-                        OutlinedTextField(
-                            code, { code = it.filter(Char::isDigit).take(3) }, label = { Text("Custom status code") }, singleLine = true,
-                            isError = !valid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
-                        )
                         OutlinedTextField(
                             delay, { delay = it.filter(Char::isDigit).take(6) }, label = { Text("Delay before responding (ms)") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
@@ -261,13 +263,14 @@ internal fun PanelScreen(core: LoupeCore, a: Actions) {
     var confirmReset by remember { mutableStateOf(false) }
     val changed: (PanelItem) -> Unit = { item ->
         if (item.requiresRestart) scope.launch {
+            snackbar.currentSnackbarData?.dismiss() // several changes need one restart, not a queue of messages
             val r = snackbar.showSnackbar("\"${item.title}\" applies after a restart", actionLabel = "Restart now", duration = SnackbarDuration.Long)
             if (r == SnackbarResult.ActionPerformed) Tools.restartApp(context)
         }
     }
     LoupeScreen(
         title = "Developer panel",
-        subtitle = "Options provided by the app team",
+        subtitle = "Set up by the app's developers",
         onBack = a.back,
         snackbar = snackbar,
         actions = { IconButton(onClick = { confirmReset = true }) { Icon(Icons.Default.Refresh, contentDescription = "Reset to defaults") } },
@@ -296,18 +299,18 @@ internal fun PanelScreen(core: LoupeCore, a: Actions) {
 
 @Composable
 private fun PanelRow(item: PanelItem, core: LoupeCore, onChanged: () -> Unit) {
-    val restart = if (item.requiresRestart) " · needs restart" else ""
+    val note = listOfNotNull(item.description, if (item.requiresRestart) "Needs a restart" else null).joinToString(". ").ifEmpty { null }
     when (item) {
         is PanelItem.Toggle -> {
             val v by item.value.flow.collectAsState()
-            SwitchRow(item.title, (item.description ?: "") + restart, v) { item.value.set(it); onChanged() }
+            SwitchRow(item.title, note, v) { item.value.set(it); onChanged() }
         }
         is PanelItem.Choice -> {
             val v by item.value.flow.collectAsState()
             Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                 Text(item.title, style = MaterialTheme.typography.bodyLarge)
-                (item.description ?: restart.removePrefix(" · ").takeIf { it.isNotEmpty() })?.let {
-                    Text(it + if (item.description != null) restart else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                note?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 item.options.forEach { o ->
                     Row(Modifier.fillMaxWidth().clickableRow { if (o != v) { item.value.set(o); onChanged() } }, verticalAlignment = Alignment.CenterVertically) {
@@ -316,7 +319,6 @@ private fun PanelRow(item: PanelItem, core: LoupeCore, onChanged: () -> Unit) {
                     }
                 }
             }
-            HorizontalDivider()
         }
         is PanelItem.Text -> {
             val v by item.value.flow.collectAsState()
@@ -324,7 +326,7 @@ private fun PanelRow(item: PanelItem, core: LoupeCore, onChanged: () -> Unit) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                 OutlinedTextField(
                     draft, { draft = it }, label = { Text(item.title) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    supportingText = (item.description ?: restart.removePrefix(" · ").takeIf { it.isNotEmpty() })?.let { { Text(it) } },
+                    supportingText = note?.let { { Text(it) } },
                     trailingIcon = {
                         if (draft != v) TextButton(onClick = { item.value.set(draft); onChanged() }) { Text("Save") }
                     },
@@ -335,15 +337,12 @@ private fun PanelRow(item: PanelItem, core: LoupeCore, onChanged: () -> Unit) {
             val v by item.value.flow.collectAsState()
             Column {
                 SliderRow(item.title, v, item.range, 1.coerceAtLeast((item.range.last - item.range.first) / 100), item.unit) { item.value.set(it); onChanged() }
-                item.description?.let { Text(it + restart, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                note?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
         is PanelItem.Action -> {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                OutlinedButton(onClick = {
-                    runCatching { item.action.run() }.onFailure { core.toast("${item.title} failed: ${it.message}") }
-                }, modifier = Modifier.fillMaxWidth()) { Text(item.title) }
-                item.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            ActionRow(item.title, note) {
+                runCatching { item.action.run() }.onFailure { core.toast("${item.title} failed: ${it.message}") }
             }
         }
         is PanelItem.Info -> KeyValue(item.title, runCatching { item.value() }.getOrElse { "error: ${it.message}" })
@@ -369,7 +368,7 @@ internal fun InfoScreen(core: LoupeCore, a: Actions) {
                 item { SectionTitle(s.title) }
                 s.rows.forEach { (k, v) ->
                     item {
-                        KeyValue(k, v, if (s.title == "Permissions") (if (v == "granted") Green else Red) else androidx.compose.ui.graphics.Color.Unspecified)
+                        KeyValue(k, v, if (v == "denied") Orange else Color.Unspecified)
                     }
                 }
             }
@@ -386,14 +385,14 @@ internal fun ToolsScreen(core: LoupeCore, a: Actions) {
     val grid by core.gridOverlay.collectAsState()
     val slow by core.slowAnimations.collectAsState()
     val hidden by core.bubbleHidden.collectAsState()
-    var night by remember { mutableIntStateOf(Tools.nightMode(context)) }
+    var night by remember { mutableIntStateOf(core.nightMode) }
     var confirm by remember { mutableStateOf<String?>(null) }
     LoupeScreen(title = "Tools", onBack = a.back) { pad ->
         LazyColumn(contentPadding = pad) {
             item { SectionTitle("Inspect the UI") }
             item { SwitchRow("Grid overlay", "8 dp grid and 16 dp keylines on every screen", grid) { core.gridOverlay.value = it } }
             item {
-                SwitchRow("Slow animations (5×)", "Only this app; no developer options needed", slow) {
+                SwitchRow("Slow animations (5×)", "Only in this app", slow) {
                     if (Tools.setAnimationScale(if (it) 5f else 1f)) core.slowAnimations.value = it
                     else core.toast("Not supported on this device")
                 }
@@ -402,21 +401,21 @@ internal fun ToolsScreen(core: LoupeCore, a: Actions) {
             if (Build.VERSION.SDK_INT >= 31) {
                 item { SectionTitle("Dark mode (this app only)") }
                 item {
-                    Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("System", "Light", "Dark").forEachIndexed { i, label ->
-                            FilterChip(selected = night == i, onClick = { if (Tools.setNightMode(context, i)) night = i }, label = { Text(label) })
+                            FilterChip(selected = night == i, onClick = { if (Tools.setNightMode(context, i)) { night = i; core.nightMode = i } }, label = { Text(label) })
                         }
                     }
                 }
             }
-            item { SectionTitle("Shortcuts") }
-            item { ToolButton("App settings (permissions, notifications, storage)") { Tools.openAppSettings(context) } }
-            item { ToolButton("App language") { Tools.openLanguageSettings(context) } }
-            item { ToolButton("Developer options") { if (!Tools.openDeveloperOptions(context)) core.toast("Developer options are not enabled on this device") } }
+            item { SectionTitle("System settings") }
+            item { ActionRow("App settings", "Permissions, notifications, storage") { Tools.openAppSettings(context) } }
+            item { ActionRow("App language") { Tools.openLanguageSettings(context) } }
+            item { ActionRow("Developer options") { if (!Tools.openDeveloperOptions(context)) core.toast("Developer options are not enabled on this device") } }
             item { SectionTitle("Reset") }
-            item { ToolButton("Restart the app") { confirm = "restart" } }
-            item { ToolButton("Clear Loupe data (requests, logs, timeline, captures, crashes)") { confirm = "loupe" } }
-            item { ToolButton("Clear ALL app data (logs out, like a fresh install)", danger = true) { confirm = "wipe" } }
+            item { ActionRow("Restart the app") { confirm = "restart" } }
+            item { ActionRow("Clear Loupe data", "Requests, logs, timeline, captures and crashes") { confirm = "loupe" } }
+            item { ActionRow("Clear all app data", "Logs out, like a fresh install", danger = true) { confirm = "wipe" } }
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
@@ -452,18 +451,9 @@ internal fun ToolsScreen(core: LoupeCore, a: Actions) {
                         }
                         else -> Tools.clearAppData(context)
                     }
-                }) { Text(if (what == "wipe") "Delete everything" else "OK", color = if (what == "wipe") Red else MaterialTheme.colorScheme.primary) }
+                }) { Text(when (what) { "restart" -> "Restart"; "loupe" -> "Clear"; else -> "Delete everything" }, color = if (what == "wipe") Red else MaterialTheme.colorScheme.primary) }
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
     }
-}
-
-@Composable
-private fun ToolButton(label: String, danger: Boolean = false, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        colors = if (danger) ButtonDefaults.outlinedButtonColors(contentColor = Red) else ButtonDefaults.outlinedButtonColors(),
-    ) { Text(label) }
 }

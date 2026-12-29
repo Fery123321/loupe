@@ -47,7 +47,7 @@ Open the app again. You'll see a notification and a red **"The app crashed in th
 
 ## Looking at server requests
 
-**Loupe › Network** (or the *Network* card).
+**Loupe › Network** (or the *Network* row).
 - Red/orange means failed. Use the **Failed** filter.
 - Tap a row to see its details. The **Response** tab shows the server's answer.
 - **⋮ › Copy as cURL**, then paste it into the ticket. Developers can replay exactly the same request.
@@ -93,7 +93,7 @@ The ⟳ button in the top-right corner resets every setting to its default.
 | App settings / App language / Developer options | Shortcuts to Android settings |
 | Restart the app | Close and reopen cleanly |
 | Clear Loupe data | Deletes Loupe's records (not the app's data) |
-| Clear ALL app data | Like a reinstall: logs you out and deletes all data |
+| Clear all app data | Like a reinstall: logs you out and deletes all data |
 
 ## App & device info
 

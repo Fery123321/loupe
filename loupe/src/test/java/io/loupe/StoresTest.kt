@@ -42,4 +42,11 @@ class StoresTest {
         assertTrue(logs.items.value.first().stackTrace!!.contains("IllegalStateException"))
         assertEquals(1, timeline.items.value.size)
     }
+
+    @Test fun unknownHostStackTraceIsKept() {
+        // android.util.Log.getStackTraceString returns "" for these.
+        val logs = LogStore(50, TimelineStore(50))
+        logs.add(LoupeLevel.ERROR, null, "offline", RuntimeException(java.net.UnknownHostException("api.example.com")))
+        assertTrue(logs.items.value.single().stackTrace!!.contains("UnknownHostException: api.example.com"))
+    }
 }

@@ -1,49 +1,41 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package io.loupe.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.loupe.LoupeLevel
 import io.loupe.internal.LoupeCore
 import io.loupe.internal.PanelRegistry
@@ -82,14 +74,14 @@ internal fun HomeScreen(core: LoupeCore, a: Actions) {
             }
             if (sim.isActive) item {
                 Banner(
-                    color = Orange, title = "Network simulator is ON", text = sim.describe(),
+                    color = Orange, title = "Network simulator is on", text = sim.describe(),
                     primary = "Turn off" to { core.simulator.turnOff() },
                     secondary = "Settings" to { a.navigate(Route.Simulator) },
                 )
             }
             if (core.config.showNotification && !notificationsAllowed) item {
                 Banner(
-                    color = Indigo, title = "Allow notifications",
+                    color = Color.Unspecified, title = "Allow notifications",
                     text = "Live counters and a \"Report bug\" shortcut appear in the notification shade.",
                     primary = "Allow" to a.requestNotifications, secondary = null,
                 )
@@ -98,8 +90,8 @@ internal fun HomeScreen(core: LoupeCore, a: Actions) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Button(
                         onClick = { a.navigate(Route.BugReport()) },
-                        modifier = Modifier.fillMaxWidth().height(56.dp),
-                    ) { Text("Report a bug", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                    ) { Text("Report a bug", style = MaterialTheme.typography.titleMedium) }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = a.screenshot, modifier = Modifier.weight(1f).height(48.dp)) { Text("Screenshot") }
@@ -112,30 +104,23 @@ internal fun HomeScreen(core: LoupeCore, a: Actions) {
             }
             item {
                 val failed = tx.count { it.isError }
-                val logErrors = logs.count { it.level >= LoupeLevel.ERROR }
-                Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatCard("Network", "${tx.size}", if (failed > 0) "$failed failed" else "no failures", if (failed > 0) Red else Green, Modifier.weight(1f)) { a.navigate(Route.Network) }
-                        StatCard("Logs", "${logs.size}", if (logErrors > 0) "$logErrors ${plural(logErrors, "error", "errors")}" else "no errors", if (logErrors > 0) Red else Green, Modifier.weight(1f)) { a.navigate(Route.Logs) }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatCard("Timeline", "${timeline.size}", "screens, taps, events", Gray, Modifier.weight(1f)) { a.navigate(Route.Timeline) }
-                        StatCard("Crashes", "${crashes.size}", if (crashes.isEmpty()) "none saved" else "tap to review", if (crashes.isEmpty()) Green else Red, Modifier.weight(1f)) { a.navigate(Route.Crashes) }
-                    }
-                }
+                HomeRow("Network", "${tx.size} ${plural(tx.size, "request", "requests")}", if (failed > 0) "$failed failed" else null, Red) { a.navigate(Route.Network) }
             }
-            item { SectionTitle("Test & configure") }
             item {
-                NavRow(Icons.Default.Warning, "Network simulator", if (sim.isActive) sim.describe() else "Offline, slow network, failures, mock responses") { a.navigate(Route.Simulator) }
+                val errors = logs.count { it.level >= LoupeLevel.ERROR }
+                HomeRow("Logs", "${logs.size} ${plural(logs.size, "entry", "entries")}", if (errors > 0) "$errors ${plural(errors, "error", "errors")}" else null, Red) { a.navigate(Route.Logs) }
             }
-            if (panel.isNotEmpty()) item {
-                NavRow(Icons.Default.Settings, "Developer panel", "${panel.size} options from the app team") { a.navigate(Route.Panel) }
+            item { HomeRow("Timeline", "${timeline.size} ${plural(timeline.size, "event", "events")}") { a.navigate(Route.Timeline) } }
+            item {
+                if (crashes.isEmpty()) HomeRow("Crashes", "None") { a.navigate(Route.Crashes) }
+                else HomeRow("Crashes", null, "${crashes.size} saved", Red) { a.navigate(Route.Crashes) }
             }
-            item { NavRow(Icons.Default.PlayArrow, "Screenshots & recordings", "${captures.size} saved") { a.navigate(Route.Captures) } }
-            item { SectionTitle("About this build") }
-            item { NavRow(Icons.Default.Info, "App & device info", "Version, device, permissions — copy in one tap") { a.navigate(Route.Info) } }
-            item { NavRow(Icons.Default.Build, "Tools", "Grid overlay, slow animations, dark mode, restart, clear data") { a.navigate(Route.Tools) } }
-            item { NavRow(Icons.AutoMirrored.Filled.List, "Timeline", "What happened, step by step") { a.navigate(Route.Timeline) } }
+            item { HomeRow("Screenshots & recordings", if (captures.isEmpty()) "None" else "${captures.size} saved") { a.navigate(Route.Captures) } }
+            item { SectionTitle("This app") }
+            item { HomeRow("Network simulator", if (sim.isActive) null else "Off", sim.describe().ifEmpty { null }, Orange) { a.navigate(Route.Simulator) } }
+            if (panel.isNotEmpty()) item { HomeRow("Developer panel", "${panel.size} ${plural(panel.size, "option", "options")}") { a.navigate(Route.Panel) } }
+            item { HomeRow("Tools", "Grid, dark mode, reset") { a.navigate(Route.Tools) } }
+            item { HomeRow("App & device info", null) { a.navigate(Route.Info) } }
             item {
                 Text(
                     "Tip: long-press the Loupe bubble to take a screenshot from any screen.",
@@ -147,44 +132,42 @@ internal fun HomeScreen(core: LoupeCore, a: Actions) {
     }
 }
 
+/** Something that needs attention. Only the title carries [color]. */
 @Composable
 private fun Banner(color: Color, title: String, text: String, primary: Pair<String, () -> Unit>, secondary: Pair<String, () -> Unit>?) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.12f)),
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface, shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
     ) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
-            Text(title, color = color, fontWeight = FontWeight.Bold)
-            if (text.isNotBlank()) Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
+            Text(title, color = color, fontWeight = FontWeight.SemiBold)
+            if (text.isNotBlank()) Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp, end = 8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (secondary != null) TextButton(onClick = secondary.second) { Text(secondary.first) }
-                TextButton(onClick = primary.second) { Text(primary.first, fontWeight = FontWeight.Bold, color = color) }
+                TextButton(onClick = primary.second) { Text(primary.first) }
             }
         }
     }
 }
 
+/** A destination with what is in it: a neutral [value], and an [alert] when something needs a look. */
 @Composable
-private fun StatCard(title: String, value: String, hint: String, hintColor: Color, modifier: Modifier, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = modifier) {
-        Column(Modifier.padding(14.dp)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text(hint, style = MaterialTheme.typography.bodySmall, color = hintColor)
-        }
+private fun HomeRow(title: String, value: String?, alert: String? = null, alertColor: Color = Color.Unspecified, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickableRow(onClick).heightIn(min = 52.dp).padding(start = 16.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            buildAnnotatedString {
+                value?.let { append(it) }
+                if (value != null && alert != null) append(", ")
+                alert?.let { withStyle(SpanStyle(color = alertColor, fontWeight = FontWeight.SemiBold)) { append(it) } }
+            },
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 16.dp, end = 4.dp),
+        )
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
     }
+    HorizontalDivider(Modifier.padding(start = 16.dp))
 }
-
-@Composable
-private fun NavRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = { Text(subtitle, maxLines = 1) },
-        leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp)) },
-        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-        modifier = Modifier.clickableRow(onClick),
-    )
-    HorizontalDivider(Modifier.padding(start = 56.dp))
-}
-
-internal fun Modifier.clickableRow(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)

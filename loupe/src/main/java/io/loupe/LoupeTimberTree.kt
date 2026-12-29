@@ -10,6 +10,8 @@ import timber.log.Timber
  */
 class LoupeTimberTree : Timber.DebugTree() {
     override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
-        Loupe.log(LoupeLevel.fromPriority(priority), tag, message, t)
+        // Timber appends the stack trace to the message; Loupe keeps and shows it separately.
+        val text = if (t == null) message else message.removeSuffix(t.stackTraceToString()).trimEnd().ifEmpty { t.toString() }
+        Loupe.log(LoupeLevel.fromPriority(priority), tag, text, t)
     }
 }

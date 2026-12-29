@@ -67,7 +67,8 @@ internal object Screenshotter {
             main.post {
                 val bitmap = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
                 val finish: (Boolean) -> Unit = { ok ->
-                    if (!ok) decor.draw(Canvas(bitmap))
+                    // Drawing the view fails on hardware bitmaps; an empty picture beats crashing the app.
+                    if (!ok) runCatching { decor.draw(Canvas(bitmap)) }
                     bubble?.visibility = oldVisibility ?: View.VISIBLE
                     Thread {
                         val saved = runCatching {
@@ -180,7 +181,9 @@ internal class ScreenRecordService : Service() {
             if (core != null && file != null) {
                 if (!ok || file.length() == 0L) file.delete()
                 core.captures.refresh()
-                if (file.exists()) {
+                if (!file.exists()) {
+                    core.toast("Nothing was recorded")
+                } else {
                     core.timeline.add(TimelineEvent.Type.APP, "Screen recording saved ($seconds s)")
                     core.notifier.recordingSaved(file)
                 }
@@ -238,6 +241,13 @@ internal object Files {
     fun uri(context: Context, file: File) =
         FileProvider.getUriForFile(context, "${context.packageName}.loupe.files", file)
 
+    /** A file to share. It must outlive the share sheet, so old ones are cleaned up by the next call. */
+    fun temp(context: Context, name: String): File {
+        val dir = File(context.cacheDir, "loupe").apply { mkdirs() }
+        dir.listFiles()?.filter { it.isFile && System.currentTimeMillis() - it.lastModified() > 24 * 3600_000L }?.forEach { it.delete() }
+        return File(dir, name)
+    }
+
     fun share(context: Context, files: List<File>, subject: String, text: String? = null) {
         val uris = ArrayList(files.map { uri(context, it) })
         val intent = if (uris.size == 1) {
@@ -251,10 +261,23 @@ internal object Files {
         context.startActivity(Intent.createChooser(intent, subject).apply { if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
     }
 
+    /** Long texts go as a file: an intent over about 500 KB is dropped by the system or crashes the app. */
     fun shareText(context: Context, subject: String, text: String) {
+        if (text.length > MAX_INTENT_CHARS) {
+            val shared = runCatching {
+                val name = subject.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).ifEmpty { "loupe" }
+                val file = temp(context, "$name-${Format.fileStamp()}.txt")
+                file.writeText(text)
+                share(context, listOf(file), subject)
+            }
+            if (shared.isFailure) LoupeCore.instance?.toast("Could not share: ${shared.exceptionOrNull()?.message}")
+            return
+        }
         val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, subject).putExtra(Intent.EXTRA_TEXT, text)
         context.startActivity(Intent.createChooser(intent, subject).apply { if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
     }
+
+    private const val MAX_INTENT_CHARS = 50_000
 
     fun mime(f: File) = when (f.extension.lowercase()) {
         "png" -> "image/png"

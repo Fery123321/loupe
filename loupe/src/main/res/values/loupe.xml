@@ -5,4 +5,5 @@
     <style name="Loupe.Theme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/white</item>
     </style>
+    <color name="loupe_background_dark">#131417</color>
 </resources>

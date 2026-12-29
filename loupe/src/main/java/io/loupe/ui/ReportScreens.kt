@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,13 +73,19 @@ internal fun BugReportScreen(core: LoupeCore, a: Actions, attach: String?, crash
     var titleError by remember { mutableStateOf(false) }
     fun update(f: (BugReportDraft) -> BugReportDraft) { DraftHolder.draft.value = f(DraftHolder.draft.value) }
 
-    LaunchedEffect(attach, crashPath) {
+    val crashes by core.crashes.items.collectAsState() // still loading when opened from the crash notification
+    LaunchedEffect(attach, crashPath, crashes.isNotEmpty()) {
         update { d ->
             var n = d
-            if (n.steps.isBlank()) n = n.copy(steps = stepsText(core))
+            if (n.steps.isBlank() || n.steps == DraftHolder.autoSteps) {
+                DraftHolder.autoSteps = stepsText(core)
+                n = n.copy(steps = DraftHolder.autoSteps)
+            }
+            // A capture deleted meanwhile cannot be attached any more.
+            n = n.copy(attachments = n.attachments.filter { it.exists() })
             if (attach != null && n.attachments.none { it.absolutePath == attach }) n = n.copy(attachments = n.attachments + File(attach))
             if (crashPath != null) {
-                val crash = core.crashes.items.value.firstOrNull { it.file.absolutePath == crashPath }
+                val crash = crashes.firstOrNull { it.file.absolutePath == crashPath }
                 if (crash != null) {
                     core.crashes.markSeen()
                     n = n.copy(
@@ -113,10 +120,10 @@ internal fun BugReportScreen(core: LoupeCore, a: Actions, attach: String?, crash
 
     LoupeScreen(
         title = "Report a bug",
-        subtitle = "Everything a developer needs, in one file",
+        subtitle = "Shared as one ZIP file",
         onBack = a.back,
         actions = {
-            TextButton(onClick = { DraftHolder.draft.value = BugReportDraft(steps = stepsText(core)) }) { Text("New") }
+            TextButton(onClick = { DraftHolder.autoSteps = stepsText(core); DraftHolder.draft.value = BugReportDraft(steps = DraftHolder.autoSteps) }) { Text("New") }
         },
         bottomBar = {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
@@ -138,8 +145,8 @@ internal fun BugReportScreen(core: LoupeCore, a: Actions, attach: String?, crash
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         draft.title, { v -> titleError = false; update { it.copy(title = v) } },
-                        label = { Text("Title *") }, placeholder = { Text("e.g. Checkout button does nothing on 2nd try") },
-                        isError = titleError, supportingText = if (titleError) { { Text("A short title is required") } } else null,
+                        label = { Text("Title") }, placeholder = { Text("Checkout button does nothing on the second tap") },
+                        isError = titleError, supportingText = if (titleError) { { Text("Add a short title") } } else null,
                         singleLine = true, modifier = Modifier.fillMaxWidth(),
                     )
                     Text("Severity", style = MaterialTheme.typography.labelLarge)
@@ -151,7 +158,7 @@ internal fun BugReportScreen(core: LoupeCore, a: Actions, attach: String?, crash
                     OutlinedTextField(draft.description, { v -> update { it.copy(description = v) } }, label = { Text("What happened?") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(
                         draft.steps, { v -> update { it.copy(steps = v) } }, label = { Text("Steps to reproduce") }, minLines = 3, modifier = Modifier.fillMaxWidth(),
-                        supportingText = { Text("Pre-filled from the timeline (screens + taps). Edit freely.") },
+                        supportingText = { Text("Filled in from the timeline. Edit as needed.") },
                     )
                     OutlinedTextField(draft.expected, { v -> update { it.copy(expected = v) } }, label = { Text("Expected result") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(draft.actual, { v -> update { it.copy(actual = v) } }, label = { Text("Actual result") }, modifier = Modifier.fillMaxWidth())
@@ -159,26 +166,26 @@ internal fun BugReportScreen(core: LoupeCore, a: Actions, attach: String?, crash
             }
             draft.crash?.let { c ->
                 item {
-                    Card(Modifier.fillMaxWidth().padding(16.dp)) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text("Crash attached", fontWeight = FontWeight.Bold, color = Red)
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp)) {
+                            Text("Crash attached", fontWeight = FontWeight.SemiBold, color = Red)
                             Text(c.title, style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = { update { it.copy(crash = null) } }) { Text("Remove") }
+                            TextButton(onClick = { update { it.copy(crash = null) } }, modifier = Modifier.align(Alignment.End)) { Text("Remove") }
                         }
                     }
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle("Screenshots & recordings (${draft.attachments.size} selected)", Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.Bottom) {
+                    SectionTitle(if (draft.attachments.isEmpty()) "Screenshots & recordings" else "Screenshots & recordings (${draft.attachments.size} selected)", Modifier.weight(1f))
                     TextButton(onClick = a.screenshot) { Text("+ Screenshot") }
                 }
             }
             item {
                 if (captures.isEmpty()) Text(
-                    "None yet. Tap \"+ Screenshot\" — Loupe hides itself, captures the app screen and lets you draw on it.",
+                    "None yet. \"+ Screenshot\" captures the app screen behind Loupe and lets you draw on it.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp),
-                ) else LazyRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ) else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(captures, key = { it.absolutePath }) { f ->
                         val selected = draft.attachments.any { it.absolutePath == f.absolutePath }
                         Box(
@@ -196,9 +203,9 @@ internal fun BugReportScreen(core: LoupeCore, a: Actions, attach: String?, crash
             }
             item { SectionTitle("Attach automatically") }
             item { Include("App & device info", "Version, device, OS, permissions, developer panel values", draft.includeDevice) { v -> update { it.copy(includeDevice = v) } } }
-            item { Include("Timeline", "${core.timeline.items.value.size} screens, taps and events", draft.includeTimeline) { v -> update { it.copy(includeTimeline = v) } } }
-            item { Include("App logs", "${core.logs.items.value.size} entries", draft.includeLogs) { v -> update { it.copy(includeLogs = v) } } }
-            item { Include("Network (HAR + text)", "${core.networkStore.items.value.size} requests, secrets redacted", draft.includeNetwork) { v -> update { it.copy(includeNetwork = v) } } }
+            item { Include("Timeline", core.timeline.items.value.size.let { "$it ${plural(it, "event", "events")}" }, draft.includeTimeline) { v -> update { it.copy(includeTimeline = v) } } }
+            item { Include("App logs", core.logs.items.value.size.let { "$it ${plural(it, "entry", "entries")}" }, draft.includeLogs) { v -> update { it.copy(includeLogs = v) } } }
+            item { Include("Network (HAR + text)", core.networkStore.items.value.size.let { "$it ${plural(it, "request", "requests")}, secrets redacted" }, draft.includeNetwork) { v -> update { it.copy(includeNetwork = v) } } }
             item { Include("Logcat", "This app's system log", draft.includeLogcat) { v -> update { it.copy(includeLogcat = v) } } }
             item { Spacer(Modifier.height(16.dp)) }
         }
@@ -235,7 +242,7 @@ internal fun CrashesScreen(core: LoupeCore, a: Actions) {
     val crashes by core.crashes.items.collectAsState()
     LoupeScreen(
         title = "Crashes",
-        subtitle = "Saved before the app died — logs included",
+        subtitle = if (crashes.isEmpty()) null else "${crashes.size} saved",
         onBack = a.back,
         actions = { IconButton(onClick = { core.crashes.clear() }, enabled = crashes.isNotEmpty()) { Icon(Icons.Default.Delete, contentDescription = "Delete all") } },
     ) { pad ->
@@ -257,7 +264,8 @@ internal fun CrashesScreen(core: LoupeCore, a: Actions) {
 internal fun CrashDetailScreen(core: LoupeCore, a: Actions, path: String) {
     val context = LocalContext.current
     val crash: CrashReport? = remember(path) { CrashReport.read(File(path)) }
-    LaunchedEffect(path) { if (core.crashes.unseen()?.file?.absolutePath == path) core.crashes.markSeen() }
+    val loaded by core.crashes.items.collectAsState() // still loading when opened from the crash notification
+    LaunchedEffect(path, loaded) { if (core.crashes.unseen()?.file?.absolutePath == path) core.crashes.markSeen() }
     if (crash == null) {
         LoupeScreen("Crash", a.back) { pad -> Column(Modifier.padding(pad)) { EmptyState("This crash report was deleted") } }
         return
@@ -285,11 +293,11 @@ internal fun CrashDetailScreen(core: LoupeCore, a: Actions, path: String) {
             item { SectionTitle("Stack trace") }
             item { CodeBlock(crash.stackTrace) }
             item { SectionTitle("Last steps (${crash.timeline.size})") }
-            item { CodeBlock(crash.timeline.takeLast(40).joinToString("\n").ifEmpty { "—" }) }
+            item { CodeBlock(crash.timeline.takeLast(40).joinToString("\n").ifEmpty { "None" }) }
             item { SectionTitle("Last requests (${crash.network.size})") }
-            item { CodeBlock(crash.network.takeLast(20).joinToString("\n").ifEmpty { "—" }) }
+            item { CodeBlock(crash.network.takeLast(20).joinToString("\n").ifEmpty { "None" }) }
             item { SectionTitle("Last logs (${crash.logs.size})") }
-            item { CodeBlock(crash.logs.takeLast(80).joinToString("\n").ifEmpty { "—" }) }
+            item { CodeBlock(crash.logs.takeLast(80).joinToString("\n").ifEmpty { "None" }) }
             item { Spacer(Modifier.height(16.dp)) }
         }
     }

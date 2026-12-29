@@ -2,15 +2,15 @@
 
 ## Network inspector
 
-Open it from **Loupe › Network**, the *Network* card on the home screen, or the *Network* button in the notification.
+Open it from **Loupe › Network**, the *Network* row on the home screen, or the *Network* button in the notification.
 
 ### Request list
 
 Each row shows:
-- A coloured **status badge**: green 2xx, blue 3xx, orange 4xx, red 5xx, `ERR` when there was no response (timeout, unknown host, offline), and `…` while still running.
+- A coloured **status**: green 2xx, blue 3xx, orange 4xx, red 5xx, `ERR` when there was no response (timeout, unknown host, offline), and `…` while still running.
 - Method, path, host, time, duration (orange when over 1 second), and size.
 - The error message for requests that failed completely.
-- A `SIM` badge when the response came from the simulator or a mock.
+- A `SIM` label when the response came from the simulator or a mock.
 
 **Search** covers the URL, method, status (`404`) and body contents (3 characters minimum).
 
@@ -58,13 +58,14 @@ The app **always** receives the real response. Loupe only reads a copy of the bo
 
 Bodies that are not read:
 - *One-shot* or *duplex* request bodies: recorded as `(streaming body not captured)`.
+- Server-sent events (`text/event-stream`): recorded as `(event stream not captured)`, because reading a copy would hold the stream back from the app.
 - Binary bodies other than images: recorded as `(binary body, <size>)`.
 
 ## Network simulator
 
 Open it from **Loupe › Network simulator**. While any setting is active:
 - the bubble turns **orange**,
-- a "Network simulator is ON" banner appears on the Loupe home screen,
+- a "Network simulator is on" banner appears on the Loupe home screen,
 - the settings **survive a restart**, which is useful for testing cold starts while offline.
 
 Go back to the real network with **Turn all off** (simulator screen) or **Turn off** (banner). This clears offline, delay and failures and **disables** your mocks without deleting them: switch a mock back on from the list when you need it again. Delete a mock from its editor (trash icon).
@@ -77,7 +78,7 @@ Go back to the real network with **Turn all off** (simulator screen) or **Turn o
 | **Extra delay** (0–15 s) | Every request is held before it's sent. Good for testing loading states, skeletons, timeouts and double taps. |
 | **Random failures** (0–100%) | The percentage of requests that fail with `IOException`. Good for testing retries and error messages. |
 
-**Presets**: Offline, Slow network (+3 s), Flaky (30% fail + 800 ms), Timeout-ish (+15 s).
+**Presets**: Offline, Slow network (+3 s), Flaky (30% fail + 800 ms), Timeout (+15 s).
 
 ### Mock responses
 

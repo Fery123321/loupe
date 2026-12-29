@@ -12,13 +12,16 @@ import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.SearchEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.widget.EditText
 import android.widget.TextView
 import io.loupe.ui.LoupeActivity
 import java.lang.ref.WeakReference
+import kotlin.math.abs
 
 /**
  * Follows the app's activities to: record screen changes and taps in the timeline, attach the bubble and
@@ -28,7 +31,8 @@ internal class ActivityTracker(private val core: LoupeCore) : Application.Activi
 
     private var host: WeakReference<Activity>? = null
     private var resumed = 0
-    private val shake by lazy { ShakeDetector(core.app) { core.tracker.currentHost?.let { core.open(it) } } }
+    private var loupeWasOnTop = false
+    private val shake by lazy { ShakeDetector(core.app) { if (!loupeWasOnTop) currentHost?.let { core.open(it) } } }
     private val fragments = FragmentTracker.create(core)
 
     /** The last resumed activity of the app itself (never a Loupe screen). */
@@ -41,9 +45,14 @@ internal class ActivityTracker(private val core: LoupeCore) : Application.Activi
     override fun onActivityResumed(activity: Activity) {
         resumed++
         if (core.config.shakeToOpen && resumed == 1) shake.start()
-        if (isLoupe(activity)) return
+        if (isLoupe(activity)) {
+            loupeWasOnTop = true
+            return
+        }
+        // Coming back from Loupe to the same screen is not a step of the user's.
+        if (!loupeWasOnTop || host?.get() !== activity) core.timeline.add(TimelineEvent.Type.SCREEN, screenName(activity))
+        loupeWasOnTop = false
         host = WeakReference(activity)
-        core.timeline.add(TimelineEvent.Type.SCREEN, screenName(activity))
         Overlays.attach(core, activity)
         if (core.config.recordTaps) {
             val window = activity.window
@@ -79,9 +88,20 @@ internal class TapRecorder(
     private val core: LoupeCore,
 ) : Window.Callback {
     private val activityRef = WeakReference(activity)
+    private val slop = ViewConfiguration.get(activity).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var moved = false
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_UP) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downX = event.rawX; downY = event.rawY; moved = false }
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP ->
+                if (abs(event.rawX - downX) > slop || abs(event.rawY - downY) > slop) moved = true
+            MotionEvent.ACTION_POINTER_DOWN -> moved = true // pinch
+        }
+        // A scroll also ends with ACTION_UP, but it is not a tap.
+        if (event.actionMasked == MotionEvent.ACTION_UP && !moved) {
             runCatching { describe(event)?.let { core.timeline.add(TimelineEvent.Type.TAP, it) } }
         }
         return delegate.dispatchTouchEvent(event)
@@ -118,7 +138,8 @@ internal class TapRecorder(
     }
 
     private fun describeView(v: View): String {
-        val label = (v as? TextView)?.text?.toString()?.takeIf { it.isNotBlank() }
+        // Never what the user typed: it may be a password, and the timeline ends up in bug reports.
+        val label = (if (v is EditText) v.hint else (v as? TextView)?.text)?.toString()?.takeIf { it.isNotBlank() }
             ?: v.contentDescription?.toString()?.takeIf { it.isNotBlank() }
             ?: (v as? ViewGroup)?.let { firstText(it) }
         val id = if (v.id != View.NO_ID) {
@@ -135,7 +156,7 @@ internal class TapRecorder(
     private fun firstText(g: ViewGroup): String? {
         for (i in 0 until g.childCount) {
             val c = g.getChildAt(i)
-            if (c is TextView && c.text.isNotBlank()) return c.text.toString()
+            if (c is TextView && c !is EditText && c.text.isNotBlank()) return c.text.toString()
             if (c is ViewGroup) firstText(c)?.let { return it }
         }
         return null

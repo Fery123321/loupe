@@ -1,7 +1,6 @@
 package io.loupe.internal
 
 import android.content.SharedPreferences
-import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -91,7 +90,7 @@ internal class CrashStore(private val dir: File, private val prefs: SharedPrefer
             .put("thread", thread.name)
             .put("exception", root.javaClass.name)
             .put("message", root.message ?: "")
-            .put("stackTrace", Log.getStackTraceString(error))
+            .put("stackTrace", error.stackTraceToString()) // not Log.getStackTraceString: it is empty for an UnknownHostException
             .put("screen", core.tracker.currentHost?.javaClass?.simpleName ?: "")
             .put("logs", JSONArray(core.logs.items.value.take(300).reversed().map { it.format() }))
             .put("network", JSONArray(core.networkStore.items.value.take(60).reversed().map { it.summary() }))

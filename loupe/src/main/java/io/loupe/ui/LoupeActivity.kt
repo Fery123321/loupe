@@ -10,13 +10,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import io.loupe.internal.BugReportDraft
 import io.loupe.internal.LoupeCore
 import io.loupe.internal.MockRule
 import io.loupe.internal.ScreenRecordService
+import io.loupe.internal.nextId
 import kotlinx.coroutines.flow.MutableStateFlow
-import io.loupe.internal.BugReportDraft
 
 /** Destinations of the Loupe UI. */
 internal sealed interface Route {
@@ -51,11 +56,18 @@ internal class Actions(
 /** The bug report being written survives navigation (e.g. leaving to take a screenshot and coming back). */
 internal object DraftHolder {
     val draft = MutableStateFlow(BugReportDraft())
+
+    /** The steps Loupe filled in. While the draft still has exactly these, they may be replaced by newer ones. */
+    var autoSteps = ""
 }
 
 class LoupeActivity : ComponentActivity() {
 
-    private val stack = mutableStateListOf<Route>(Route.Home)
+    /** One screen in the back stack; [key] ties its saved UI state (filter, search, scroll position) to it. */
+    private class Entry(val route: Route, val key: String = nextId().toString())
+
+    private val stack = mutableStateListOf(Entry(Route.Home))
+    private var screenStates: SaveableStateHolder? = null
 
     private val recordConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val core = LoupeCore.instance ?: return@registerForActivityResult
@@ -80,7 +92,7 @@ class LoupeActivity : ComponentActivity() {
         }
         handle(intent)
         val actions = Actions(
-            navigate = { stack.add(it) },
+            navigate = { stack.add(Entry(it)) },
             back = { back() },
             screenshot = { core.screenshotFlow(this) },
             record = {
@@ -93,9 +105,14 @@ class LoupeActivity : ComponentActivity() {
             close = { finish() },
         )
         setContent {
+            val dark = isSystemInDarkTheme()
+            // The activity handles uiMode changes itself, so the bar icons must be switched here too.
+            LaunchedEffect(dark) { enableEdgeToEdge() }
+            val states = rememberSaveableStateHolder().also { screenStates = it }
             LoupeTheme {
                 BackHandler { back() }
-                Screen(stack.last(), core, actions)
+                val top = stack.last()
+                states.SaveableStateProvider(top.key) { Screen(top.route, core, actions) }
             }
         }
     }
@@ -112,7 +129,7 @@ class LoupeActivity : ComponentActivity() {
     }
 
     private fun back() {
-        if (stack.size > 1) stack.removeAt(stack.lastIndex) else finish()
+        if (stack.size > 1) screenStates?.removeState(stack.removeAt(stack.lastIndex).key) else finish()
     }
 
     private fun handle(intent: Intent?) {
@@ -126,7 +143,7 @@ class LoupeActivity : ComponentActivity() {
             route.startsWith(ROUTE_CAPTURE) -> Route.CaptureView(route.removePrefix(ROUTE_CAPTURE))
             else -> return
         }
-        if (stack.lastOrNull() != target) stack.add(target)
+        if (stack.lastOrNull()?.route != target) stack.add(Entry(target))
     }
 
     companion object {

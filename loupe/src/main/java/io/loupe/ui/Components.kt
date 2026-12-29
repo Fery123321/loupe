@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -39,9 +41,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,26 +53,55 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.loupe.internal.HttpTransaction
 
-internal val Indigo = Color(0xFF4F46E5)
-internal val Green = Color(0xFF16A34A)
-internal val Blue = Color(0xFF2563EB)
-internal val Orange = Color(0xFFEA580C)
-internal val Red = Color(0xFFDC2626)
-internal val Gray = Color(0xFF6B7280)
+/** Loupe's own colour (bubble, launcher icon), used here for things that can be tapped. */
+private val Indigo = Color(0xFF4F46E5)
+
+// Status colours. Everything else stays neutral, so a failed request is what stands out on a screen.
+// Each has a lighter variant for dark mode: the light ones are too dim to read there.
+internal val Green: Color @Composable @ReadOnlyComposable get() = if (isSystemInDarkTheme()) Color(0xFF7BD196) else Color(0xFF15803D)
+internal val Blue: Color @Composable @ReadOnlyComposable get() = if (isSystemInDarkTheme()) Color(0xFF8AB4F8) else Color(0xFF1D5FD0)
+internal val Orange: Color @Composable @ReadOnlyComposable get() = if (isSystemInDarkTheme()) Color(0xFFF5A15E) else Color(0xFFC2410C)
+internal val Red: Color @Composable @ReadOnlyComposable get() = if (isSystemInDarkTheme()) Color(0xFFFF8A80) else Color(0xFFC81E1E)
+internal val Gray: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.onSurfaceVariant
+
+private val LightColors = lightColorScheme(
+    primary = Indigo, onPrimary = Color.White, secondary = Color(0xFF5B616B), error = Color(0xFFC81E1E),
+    secondaryContainer = Color(0xFFE4E6EA), onSecondaryContainer = Color(0xFF16181D),
+    background = Color.White, onBackground = Color(0xFF16181D), surface = Color.White, onSurface = Color(0xFF16181D),
+    surfaceVariant = Color(0xFFF1F2F4), onSurfaceVariant = Color(0xFF5B616B),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF7F8F9), surfaceContainer = Color(0xFFF4F5F6),
+    surfaceContainerHigh = Color(0xFFF1F2F4), surfaceContainerHighest = Color(0xFFE9EBEE), surfaceTint = Color.Transparent,
+    outline = Color(0xFF8A909B), outlineVariant = Color(0xFFE4E6EA),
+)
+
+private val DarkColors = darkColorScheme(
+    primary = Color(0xFFA5A0FF), onPrimary = Color(0xFF17124F), secondary = Color(0xFFA3A9B3), error = Color(0xFFFF8A80),
+    secondaryContainer = Color(0xFF353941), onSecondaryContainer = Color(0xFFE8EAED),
+    background = Color(0xFF131417), onBackground = Color(0xFFE8EAED), surface = Color(0xFF131417), onSurface = Color(0xFFE8EAED),
+    surfaceVariant = Color(0xFF22252A), onSurfaceVariant = Color(0xFFA3A9B3),
+    surfaceContainerLowest = Color(0xFF0E0F11), surfaceContainerLow = Color(0xFF191B1F), surfaceContainer = Color(0xFF1D1F23),
+    surfaceContainerHigh = Color(0xFF22252A), surfaceContainerHighest = Color(0xFF2B2E34), surfaceTint = Color.Transparent,
+    outline = Color(0xFF747A86), outlineVariant = Color(0xFF2B2E34),
+)
+
+/** Material's defaults without the extra letter spacing, which makes dense lists of paths and log lines harder to read. */
+private val LoupeTypography = Typography().run {
+    copy(
+        bodyLarge = bodyLarge.copy(letterSpacing = 0.sp), bodyMedium = bodyMedium.copy(letterSpacing = 0.sp), bodySmall = bodySmall.copy(letterSpacing = 0.sp),
+        titleMedium = titleMedium.copy(letterSpacing = 0.sp), titleSmall = titleSmall.copy(letterSpacing = 0.sp),
+        labelLarge = labelLarge.copy(letterSpacing = 0.sp), labelMedium = labelMedium.copy(letterSpacing = 0.sp),
+    )
+}
 
 @Composable
 internal fun LoupeTheme(content: @Composable () -> Unit) {
-    val scheme = if (isSystemInDarkTheme()) {
-        darkColorScheme(primary = Color(0xFF9D97FF), onPrimary = Color(0xFF1A1466), secondary = Color(0xFFFFB085), error = Color(0xFFFF8A80))
-    } else {
-        lightColorScheme(primary = Indigo, onPrimary = Color.White, secondary = Orange, error = Red)
-    }
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors, typography = LoupeTypography, content = content)
 }
 
 /** Standard screen: top bar with back button, optional subtitle and actions. */
@@ -88,7 +121,7 @@ internal fun LoupeScreen(
                 title = {
                     Column {
                         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
                 navigationIcon = {
@@ -104,6 +137,8 @@ internal fun LoupeScreen(
     )
 }
 
+@Composable
+@ReadOnlyComposable
 internal fun statusColor(t: HttpTransaction): Color = when {
     t.isFailed -> Red
     t.isPending -> Gray
@@ -113,21 +148,28 @@ internal fun statusColor(t: HttpTransaction): Color = when {
     else -> Green
 }
 
+/** A short coloured word in a list: a status code, a log level, "SIM". */
 @Composable
-internal fun Pill(text: String, color: Color, modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .background(color.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-    ) {
-        Text(text, color = color, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
-    }
+internal fun Tag(text: String, color: Color, modifier: Modifier = Modifier, fontFamily: FontFamily? = null) {
+    Text(text, color = color, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 20.sp, maxLines = 1, softWrap = false, fontFamily = fontFamily, modifier = modifier)
 }
+
+/** A row that opens or runs something, with a one-line explanation when the title is not enough. */
+@Composable
+internal fun ActionRow(title: String, description: String? = null, danger: Boolean = false, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(title, color = if (danger) Red else MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium) },
+        supportingContent = description?.let { { Text(it) } },
+        modifier = Modifier.clickableRow(onClick),
+    )
+}
+
+internal fun Modifier.clickableRow(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)
 
 @Composable
 internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
-        text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+        text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 6.dp),
     )
 }
@@ -149,7 +191,7 @@ internal fun CodeBlock(text: String, modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
             .padding(10.dp),
     ) {
         Text(shown, fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 16.sp)
@@ -162,7 +204,7 @@ internal fun EmptyState(title: String, hint: String? = null) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         if (hint != null) Text(
             hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp).widthIn(max = 360.dp),
+            textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp).widthIn(max = 360.dp),
         )
     }
 }
@@ -186,8 +228,9 @@ internal fun SearchField(value: String, onChange: (String) -> Unit, placeholder:
 internal fun rememberSnackbar() = remember { SnackbarHostState() }
 
 internal fun copy(context: Context, label: String, text: String) {
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
-    Toast.makeText(context, "$label copied", Toast.LENGTH_SHORT).show()
+    // The clipboard refuses texts of about 1 MB and more with an exception.
+    val copied = runCatching { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text)) }.isSuccess
+    Toast.makeText(context, if (copied) "$label copied" else "Too large to copy, use Share instead", Toast.LENGTH_SHORT).show()
 }
 
 internal fun plural(n: Int, one: String, many: String) = if (n == 1) one else many

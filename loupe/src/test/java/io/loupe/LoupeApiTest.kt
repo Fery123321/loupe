@@ -58,4 +58,30 @@ class LoupeApiTest {
         assertTrue(core.logs.items.value.any { it.message == "Something failed" && it.tag == "Checkout" })
         assertTrue(core.timeline.items.value.any { it.text == "Added item to cart" })
     }
+
+    @Test fun storedValuesThatNoLongerFitFallBack() {
+        PanelRegistry.clearForTest()
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("loupe_values_stale", 0)
+        prefs.edit().putString("value.env", "Removed server").putInt("value.size", 900).putString("value.flag", "was a text option").commit()
+        val env = Loupe.choice("env", "Env", listOf("Prod", "Staging"))
+        val size = Loupe.slider("size", "Size", 5..50)
+        val flag = Loupe.toggle("flag", "Flag", default = true)
+        PanelRegistry.attach(prefs)
+        assertEquals("Prod", env.value)
+        assertEquals(50, size.value)
+        assertTrue(flag.value)
+        flag.set(false) // still writable
+        assertEquals(false, prefs.getBoolean("value.flag", true))
+    }
+
+    @Test fun timberMessageDoesNotRepeatTheStackTrace() {
+        Loupe.install(RuntimeEnvironment.getApplication(), LoupeConfig(showNotification = false))
+        val logs = LoupeCore.instance!!.logs
+        val tree = LoupeTimberTree()
+        tree.e(IllegalStateException("negative total"), "Price calculation failed")
+        assertEquals("Price calculation failed", logs.items.value.first().message)
+        assertTrue(logs.items.value.first().stackTrace!!.contains("negative total"))
+        tree.e(IllegalStateException("negative total"))
+        assertEquals("java.lang.IllegalStateException: negative total", logs.items.value.first().message)
+    }
 }

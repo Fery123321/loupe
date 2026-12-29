@@ -61,8 +61,9 @@ internal object PanelRegistry {
             }
         }
         val v = LoupeValue(key, default)
-        prefs?.let { bind(v, it) }
-        _items.value = _items.value + item(v)
+        val row = item(v)
+        prefs?.let { bind(row, it) }
+        _items.value = _items.value + row
         v
     }
 
@@ -73,15 +74,16 @@ internal object PanelRegistry {
 
     fun attach(preferences: SharedPreferences) = synchronized(lock) {
         prefs = preferences
-        _items.value.forEach { item ->
-            when (item) {
-                is PanelItem.Toggle -> bind(item.value, preferences)
-                is PanelItem.Choice -> bind(item.value, preferences)
-                is PanelItem.Text -> bind(item.value, preferences)
-                is PanelItem.Slider -> bind(item.value, preferences)
-                else -> Unit
-            }
-        }
+        _items.value.forEach { bind(it, preferences) }
+    }
+
+    /** A stored value may come from an older build: options removed and ranges changed since then must not reach the app. */
+    private fun bind(item: PanelItem, p: SharedPreferences) = when (item) {
+        is PanelItem.Toggle -> bind(item.value, p) { it }
+        is PanelItem.Choice -> bind(item.value, p) { v -> v.takeIf { it in item.options } }
+        is PanelItem.Text -> bind(item.value, p) { it }
+        is PanelItem.Slider -> bind(item.value, p) { it.coerceIn(item.range) }
+        else -> Unit
     }
 
     /** Resets every value to its default. */
@@ -98,17 +100,11 @@ internal object PanelRegistry {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun <T> bind(v: LoupeValue<T>, p: SharedPreferences) {
+    private fun <T : Any> bind(v: LoupeValue<T>, p: SharedPreferences, valid: (T) -> T?) {
         val k = "value." + v.key
-        val stored: Any? = if (p.contains(k)) {
-            when (v.default) {
-                is Boolean -> p.getBoolean(k, v.default)
-                is Int -> p.getInt(k, v.default)
-                is String -> p.getString(k, v.default)
-                else -> null
-            }
-        } else null
-        if (stored != null) v.state.value = stored as T
+        val stored = p.all[k]
+        // The same key may have held another type before.
+        if (stored != null && stored.javaClass == v.default.javaClass) valid(stored as T)?.let { v.state.value = it }
         v.writer = { newValue ->
             v.state.value = newValue
             p.edit().apply {

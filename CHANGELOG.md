@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+Look and feel
+
+- Calmer interface: neutral white and near-black surfaces, with colour kept for status (errors, warnings, success) and for things you can tap. The home screen is one list instead of a grid of cards, and labels are shorter.
+- Dark mode has its own status colours, and the status bar icons stay visible.
+- Filters, search text and scroll position are kept when you go back from a detail screen.
+
+Fixed: data that was wrong or missing
+
+- Formatted JSON shows the body as it was sent: `10.00` is no longer turned into `10` and long ids keep all their digits. Text that only starts like JSON (`[ERROR] ...`) is left alone.
+- Log entries and crashes caused by `UnknownHostException` now have a stack trace, and Timber errors no longer contain the trace twice.
+- "Copy as cURL" includes the body's `Content-Type`. HAR exports keep repeated query parameters.
+- A body exactly as long as the limit is no longer marked as truncated, and a truncated gzip body shows the part that was captured.
+- Scrolling and pinching are no longer recorded as taps, and coming back from Loupe no longer adds an "Open ..." step to bug reports.
+
+Fixed: privacy
+
+- Taps on a text field record its hint, never what was typed in it.
+- Secrets cut off by the body limit are masked too, and a secret in a URL inside a JSON or XML body no longer hides the rest of that body.
+
+Fixed: crashes and hangs in the host app
+
+- Server-sent event streams are passed through without waiting for the stream; their body is not captured.
+- Large uploads are no longer kept in memory in full, only the part that is shown.
+- Redacting very long values could overflow the stack.
+- Sharing many logs did nothing (`TransactionTooLargeException`). Text over 50,000 characters is now shared as a file, and copying a text that is too large for the clipboard no longer crashes.
+- Developer panel values that were saved by an older build with another type or range no longer crash or leak through.
+
+Fixed: screens
+
+- The dark mode choice in Tools is remembered. The bubble stays on the screen after a rotation and works with TalkBack.
+- Shaking the phone while Loupe is open no longer opens it again.
+
 ## 1.0.4 — 2026-12-14
 
 - Saved crash reports are loaded in the background instead of during app startup: with 20 saved crashes this took 75–113 ms of the main thread on an emulator every time the app started. Deleting a crash no longer re-reads all the others.
