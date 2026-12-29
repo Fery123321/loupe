@@ -73,7 +73,7 @@ internal object BugReportBuilder {
         if (d.includeNetwork) { add("network.har"); add("network.txt") }
         if (d.includeLogcat) add("logcat.txt")
         if (d.crash != null) add("crash.txt")
-        d.attachments.forEach { add(it.name) }
+        d.attachments.filter { it.exists() }.forEach { add(it.name) }
     }
 
     /** Must run off the main thread (logcat and file IO). */
@@ -154,7 +154,7 @@ internal object BugReportBuilder {
         fun headers(list: List<Pair<String, String>>) = JSONArray().apply { list.forEach { (k, v) -> put(JSONObject().put("name", k).put("value", v)) } }
         val query = JSONArray()
         runCatching { android.net.Uri.parse(t.url) }.getOrNull()?.let { uri ->
-            uri.queryParameterNames.forEach { n -> query.put(JSONObject().put("name", n).put("value", uri.getQueryParameter(n) ?: "")) }
+            uri.queryParameterNames.forEach { n -> uri.getQueryParameters(n).forEach { v -> query.put(JSONObject().put("name", n).put("value", v)) } }
         }
         val request = JSONObject()
             .put("method", t.method).put("url", t.url).put("httpVersion", t.protocol ?: "HTTP/1.1")

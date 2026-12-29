@@ -98,7 +98,7 @@ docs/           documentation
 ## Build and test
 
 ```bash
-./gradlew :loupe:testDebugUnitTest      # 24 unit tests (Robolectric + MockWebServer)
+./gradlew :loupe:testDebugUnitTest      # unit tests (Robolectric + MockWebServer)
 ./gradlew :sample:installDebug          # sample app with Loupe
 ./gradlew :sample:installRelease        # sample app with the no-op
 ./gradlew publishToMavenLocal           # com.github.Fery123321.loupe:loupe(-noop):1.0.4 in ~/.m2

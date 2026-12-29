@@ -67,6 +67,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -111,6 +114,7 @@ private fun thumbnail(file: File): Bitmap? = runCatching {
 @Composable
 internal fun CapturesScreen(core: LoupeCore, a: Actions) {
     val files by core.captures.items.collectAsState()
+    val recording by core.recording.collectAsState()
     var confirm by remember { mutableStateOf(false) }
     LoupeScreen(
         title = "Screenshots & recordings",
@@ -120,12 +124,12 @@ internal fun CapturesScreen(core: LoupeCore, a: Actions) {
         bottomBar = {
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = a.screenshot, modifier = Modifier.weight(1f)) { Text("Take screenshot") }
-                OutlinedButton(onClick = a.record, modifier = Modifier.weight(1f)) { Text(if (core.recording.value) "Stop recording" else "Record screen") }
+                OutlinedButton(onClick = a.record, modifier = Modifier.weight(1f)) { Text(if (recording) "Stop recording" else "Record screen") }
             }
         },
     ) { pad ->
         if (files.isEmpty()) {
-            Column(Modifier.padding(pad)) { EmptyState("Nothing captured yet", "Tip: long-press the Loupe bubble on any screen to take a screenshot instantly.") }
+            Column(Modifier.padding(pad)) { EmptyState("Nothing captured yet", "Long-press the Loupe bubble on any screen to take a screenshot.") }
         } else {
             LazyVerticalGrid(GridCells.Adaptive(110.dp), contentPadding = pad, modifier = Modifier.padding(horizontal = 8.dp)) {
                 items(files, key = { it.absolutePath }) { f ->
@@ -187,6 +191,11 @@ internal fun CaptureViewScreen(core: LoupeCore, a: Actions, path: String) {
     }
 }
 
+/** Pen colours are drawn into the picture, so they are the same in dark mode. */
+private val PenColors = listOf(
+    "Red" to Color(0xFFDC2626), "Yellow" to Color(0xFFFACC15), "Green" to Color(0xFF22C55E), "Black" to Color.Black, "White" to Color.White,
+)
+
 private class Stroke2(val color: Color, val points: List<Offset>)
 
 /** Draw on a screenshot (circle the bug!). Points are kept in bitmap pixels so saving is exact. */
@@ -195,7 +204,7 @@ internal fun AnnotateScreen(core: LoupeCore, a: Actions, path: String) {
     val bmp by produceState<Bitmap?>(null, path) { value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) } }
     val strokes = remember { mutableStateListOf<Stroke2>() }
     var current by remember { mutableStateOf<List<Offset>>(emptyList()) }
-    var color by remember { mutableStateOf(Red) }
+    var color by remember { mutableStateOf(PenColors.first().second) }
     var box by remember { mutableStateOf(IntSize.Zero) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -204,7 +213,7 @@ internal fun AnnotateScreen(core: LoupeCore, a: Actions, path: String) {
         val b = bmp ?: return
         saving = true
         scope.launch {
-            withContext(Dispatchers.IO) {
+            val saved = runCatching { withContext(Dispatchers.IO) {
                 if (strokes.isNotEmpty()) {
                     val out = b.copy(Bitmap.Config.ARGB_8888, true)
                     val c = android.graphics.Canvas(out)
@@ -219,10 +228,10 @@ internal fun AnnotateScreen(core: LoupeCore, a: Actions, path: String) {
                     }
                     FileOutputStream(path).use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 }
-            }
+            } }
             core.captures.refresh()
             saving = false
-            then()
+            saved.onSuccess { then() }.onFailure { core.toast("Could not save the drawing: ${it.message}") }
         }
     }
 
@@ -238,10 +247,11 @@ internal fun AnnotateScreen(core: LoupeCore, a: Actions, path: String) {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
                     Text("Colour")
-                    listOf(Red, Color(0xFFFACC15), Color(0xFF22C55E), Color.Black, Color.White).forEach { c ->
+                    PenColors.forEach { (name, c) ->
                         Box(
                             Modifier.size(32.dp).clip(CircleShape).background(c)
                                 .border(if (c == color) 3.dp else 1.dp, if (c == color) MaterialTheme.colorScheme.primary else Gray, CircleShape)
+                                .semantics { contentDescription = name; selected = c == color }
                                 .clickableRow { color = c },
                         )
                     }

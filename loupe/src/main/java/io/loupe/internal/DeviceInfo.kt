@@ -1,7 +1,6 @@
 package io.loupe.internal
 
 import android.app.ActivityManager
-import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -127,7 +126,4 @@ internal object DeviceInfo {
 
     private fun isEmulator() = Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("sdk_gphone") ||
         Build.MODEL.contains("Emulator") || Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish")
-
-    @Suppress("unused")
-    private fun uiModeManager(context: Context) = context.getSystemService(UiModeManager::class.java)
 }

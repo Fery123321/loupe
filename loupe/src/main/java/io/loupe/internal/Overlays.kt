@@ -17,7 +17,6 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import io.loupe.ui.LoupeActivity
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -35,7 +34,10 @@ internal object Overlays {
         if (decor.findViewWithTag<View>(GRID_TAG) == null) {
             decor.addView(GridView(activity, core).apply { tag = GRID_TAG }, FrameLayout.LayoutParams(-1, -1))
         }
-        if (decor.findViewWithTag<View>(BUBBLE_TAG) == null) {
+        val bubble = decor.findViewWithTag<View>(BUBBLE_TAG)
+        if (bubble is BubbleView) {
+            bubble.restorePosition() // it may have been moved on another screen
+        } else {
             val size = (56 * activity.resources.displayMetrics.density).toInt()
             decor.addView(BubbleView(activity, core).apply { tag = BUBBLE_TAG }, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.START))
         }
@@ -81,9 +83,15 @@ internal class BubbleView(context: Context, private val core: LoupeCore) : View(
         (context as? Activity)?.let { core.screenshotFlow(null) }
     }
 
+    /** The bubble is placed with translations, so it does not follow a window that changes size (rotation, split screen). */
+    private val onParentResized = OnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+        if (r - l != oldR - oldL || b - t != oldB - oldT) restorePosition()
+    }
+
     init {
         elevation = 8 * density
         contentDescription = "Loupe"
+        isClickable = true // lets TalkBack and UI tests press it, see performClick
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
@@ -100,11 +108,14 @@ internal class BubbleView(context: Context, private val core: LoupeCore) : View(
                     invalidate()
                 }
         }
+        (parent as? View)?.addOnLayoutChangeListener(onParentResized)
         post { restorePosition() }
     }
 
     override fun onDetachedFromWindow() {
         job?.cancel()
+        removeCallbacks(longPress)
+        (parent as? View)?.removeOnLayoutChangeListener(onParentResized)
         super.onDetachedFromWindow()
     }
 
@@ -163,19 +174,20 @@ internal class BubbleView(context: Context, private val core: LoupeCore) : View(
             }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(longPress)
-                if (dragging) snap() else if (!longPressed) onTap()
+                if (dragging) snap() else if (!longPressed) performClick()
             }
-            MotionEvent.ACTION_CANCEL -> removeCallbacks(longPress)
+            MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(longPress)
+                if (dragging) snap()
+            }
         }
         return true
     }
 
-    private fun onTap() {
-        if (look.recording) {
-            ScreenRecordService.stop(context)
-        } else {
-            core.open(context)
-        }
+    override fun performClick(): Boolean {
+        super.performClick()
+        if (look.recording) ScreenRecordService.stop(context) else core.open(context)
+        return true
     }
 
     private fun parentW() = (parent as? View)?.width ?: resources.displayMetrics.widthPixels
@@ -189,7 +201,7 @@ internal class BubbleView(context: Context, private val core: LoupeCore) : View(
         core.prefs.edit().putBoolean("bubble.right", right).putFloat("bubble.y", translationY / maxY().coerceAtLeast(1f)).apply()
     }
 
-    private fun restorePosition() {
+    fun restorePosition() {
         val right = core.prefs.getBoolean("bubble.right", true)
         val y = core.prefs.getFloat("bubble.y", 0.62f)
         translationX = if (right) maxX() else 0f
@@ -268,6 +280,3 @@ internal class ShakeDetector(context: Context, private val onShake: () -> Unit) 
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 }
-
-/** Keeps Loupe' own screen out of the shake handler. */
-internal fun Activity.isLoupe() = this is LoupeActivity

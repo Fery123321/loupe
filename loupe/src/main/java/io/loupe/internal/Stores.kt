@@ -1,6 +1,5 @@
 package io.loupe.internal
 
-import android.util.Log
 import io.loupe.LoupeLevel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,9 +52,9 @@ internal data class LogEntry(
 
 internal class LogStore(capacity: Int, private val timeline: TimelineStore) : RingStore<LogEntry>(capacity) {
     fun add(level: LoupeLevel, tag: String?, message: String, throwable: Throwable?) {
-        add(LogEntry(nextId(), System.currentTimeMillis(), level, tag, message, throwable?.let { Log.getStackTraceString(it) }))
+        add(LogEntry(nextId(), System.currentTimeMillis(), level, tag, message, throwable?.stackTraceToString()))
         if (level >= LoupeLevel.WARN) {
-            timeline.add(TimelineEvent.Type.LOG, "${level.name.lowercase()}: ${tag?.let { "$it: " } ?: ""}${message.take(140)}")
+            timeline.add(TimelineEvent.Type.LOG, "${level.name.lowercase()}: ${tag?.let { "$it: " } ?: ""}${message.lineSequence().first().take(140)}")
         }
     }
 }

@@ -42,6 +42,11 @@ internal class LoupeCore private constructor(val app: Application, val config: L
     val slowAnimations = MutableStateFlow(false)
     val recording = MutableStateFlow(false)
 
+    /** Dark mode chosen in Tools (see [Tools.setNightMode]). The system keeps an app's choice but has no way to read it back. */
+    var nightMode: Int
+        get() = prefs.getInt("night", 0)
+        set(value) = prefs.edit().putInt("night", value).apply()
+
     private fun start() {
         PanelRegistry.attach(app.getSharedPreferences("loupe_values", Context.MODE_PRIVATE))
         app.registerActivityLifecycleCallbacks(tracker)

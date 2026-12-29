@@ -1,5 +1,8 @@
 package io.loupe
 
+import okio.BufferedSink
+import okhttp3.RequestBody
+import java.util.concurrent.TimeUnit
 import io.loupe.internal.BugReportBuilder
 import io.loupe.internal.MockRule
 import io.loupe.internal.NetworkRecorder
@@ -185,5 +188,80 @@ class NetworkRecorderTest {
         val e = entries.getJSONObject(0)
         assertEquals(201, e.getJSONObject("response").getInt("status"))
         assertEquals("1.2", har.getJSONObject("log").getString("version"))
+    }
+
+    private fun recorderWithLimit(max: Long) = NetworkRecorder(store, simulator, Redactor(emptySet(), emptySet()), max, null, lookupExecutor = { })
+
+    private fun clientFor(recorder: NetworkRecorder) = OkHttpClient.Builder().addInterceptor { recorder.intercept(it) }.build()
+
+    @Test(timeout = 10_000) fun eventStreamReachesTheAppWithoutWaitingForItsEnd() {
+        server.enqueue(
+            MockResponse.Builder().code(200).addHeader("Content-Type", "text/event-stream")
+                .body("data: 1\n\n" + "x".repeat(2000)).throttleBody(9, 60, TimeUnit.SECONDS).build(),
+        )
+        clientFor(recorderWithLimit(1024 * 1024)).newCall(Request.Builder().url(server.url("/events")).build()).execute().use {
+            assertEquals("data: 1", it.body.source().readUtf8Line())
+        }
+        assertEquals("(event stream not captured)", store.items.value.single().responseBody)
+    }
+
+    @Test fun largeUploadIsNotReadIntoMemory() {
+        server.enqueue(MockResponse.Builder().code(200).build())
+        var written = 0L
+        var passes = 0
+        val upload = object : RequestBody() {
+            override fun contentType() = "text/plain".toMediaType()
+            override fun contentLength() = 5_000_000L
+            override fun writeTo(sink: BufferedSink) {
+                if (passes++ == 0) repeat(5000) { sink.write(ByteArray(1000) { 'a'.code.toByte() }); written += 1000 }
+                else repeat(5000) { sink.write(ByteArray(1000) { 'a'.code.toByte() }) }
+            }
+        }
+        clientFor(recorderWithLimit(1024)).newCall(Request.Builder().url(server.url("/up")).post(upload).build()).execute().close()
+        val tx = store.items.value.single()
+        assertEquals(5_000_000L, tx.requestSize)
+        assertTrue(tx.requestBody!!, tx.requestBody.startsWith("aaa") && tx.requestBody.contains("truncated"))
+        assertTrue("read $written bytes just to show 1 KB", written < 100_000)
+        assertEquals("the server still gets everything", 5_000_000L, server.takeRequest().bodySize)
+    }
+
+    @Test fun bodyExactlyAtTheLimitIsNotCalledTruncated() {
+        server.enqueue(MockResponse.Builder().code(200).body("a".repeat(100)).build())
+        server.enqueue(MockResponse.Builder().code(200).body("a".repeat(101)).build())
+        val c = clientFor(recorderWithLimit(100))
+        repeat(2) { c.newCall(Request.Builder().url(server.url("/")).build()).execute().close() }
+        val (longer, exact) = store.items.value
+        assertEquals("a".repeat(100), exact.responseBody)
+        assertTrue(longer.responseBody!!.contains("truncated"))
+    }
+
+    @Test fun truncatedGzipBodyShowsWhatWasRead() {
+        val random = Random(3)
+        val text = "start " + (1..20_000).joinToString("") { ('a' + random.nextInt(26)).toString() }
+        val gz = Buffer().also { b -> GzipSink(b).buffer().use { it.writeUtf8(text) } }
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Encoding", "gzip").addHeader("Content-Type", "text/plain").body(gz).build())
+        clientFor(recorderWithLimit(4096))
+            .newCall(Request.Builder().url(server.url("/gz")).header("Accept-Encoding", "gzip").build()).execute().close()
+        val body = store.items.value.single().responseBody!!
+        assertTrue(body.take(80), body.startsWith("start ") && body.contains("truncated"))
+    }
+
+    @Test fun interruptDuringSimulatedDelayIsAnIOException() {
+        simulator.update { it.copy(delayMs = 5000) }
+        var error: Throwable? = null
+        val t = Thread { try { get("/slow").close() } catch (e: Throwable) { error = e } }
+        t.start()
+        Thread.sleep(500)
+        t.interrupt()
+        t.join(4000)
+        assertTrue("OkHttp only expects IOException, got $error", error is java.io.IOException)
+    }
+
+    @Test fun harKeepsRepeatedQueryParameters() {
+        server.enqueue(MockResponse.Builder().code(200).build())
+        get("/items?tag=a&tag=b").close()
+        val text = java.io.StringWriter().also { BugReportBuilder.writeHar(RuntimeEnvironment.getApplication(), store.items.value, it) }.toString()
+        val query = org.json.JSONObject(text).getJSONObject("log").getJSONArray("entries").getJSONObject(0).getJSONObject("request").getJSONArray("queryString")
+        assertEquals(listOf("a", "b"), (0 until query.length()).map { query.getJSONObject(it).getString("value") })
     }
 }

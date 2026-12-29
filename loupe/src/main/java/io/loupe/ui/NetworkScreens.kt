@@ -90,7 +90,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import okio.utf8Size
 
 private enum class NetFilter(val label: String, val test: (HttpTransaction) -> Boolean) {
@@ -122,13 +121,14 @@ internal fun NetworkListScreen(core: LoupeCore, a: Actions) {
         actions = {
             IconButton(onClick = {
                 scope.launch {
-                    val file = withContext(Dispatchers.IO) {
-                        File(core.app.cacheDir, "loupe/network-${Format.fileStamp()}.har").apply {
-                            parentFile?.mkdirs()
-                            bufferedWriter().use { BugReportBuilder.writeHar(core.app, shown.reversed(), it) }
+                    runCatching {
+                        val file = withContext(Dispatchers.IO) {
+                            Files.temp(core.app, "network-${Format.fileStamp()}.har").apply {
+                                bufferedWriter().use { BugReportBuilder.writeHar(core.app, shown.reversed(), it) }
+                            }
                         }
-                    }
-                    Files.share(context, listOf(file), "Network log (HAR)")
+                        Files.share(context, listOf(file), "Network log (HAR)")
+                    }.onFailure { core.toast("Could not export: ${it.message}") }
                 }
             }) { Icon(Icons.Default.Share, contentDescription = "Share as HAR") }
             IconButton(onClick = { core.networkStore.clear() }) { Icon(Icons.Default.Delete, contentDescription = "Clear") }
@@ -166,15 +166,14 @@ private fun matches(t: HttpTransaction, filter: NetFilter, q: String, searchBodi
 @Composable
 private fun TransactionRow(t: HttpTransaction, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickableRow(onClick).padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().clickableRow(onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Pill(t.statusText, statusColor(t), Modifier.width(46.dp))
+        Tag(t.statusText, statusColor(t), Modifier.width(32.dp))
         Column(Modifier.weight(1f)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(t.method, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Text(t.path, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(t.method, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 20.sp)
+                Text(t.path, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(t.host, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -184,7 +183,7 @@ private fun TransactionRow(t: HttpTransaction, onClick: () -> Unit) {
             }
             if (t.error != null) Text(t.error, color = Red, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (t.mockedBy != null || t.simulated != null) Pill("SIM", Orange)
+        if (t.mockedBy != null || t.simulated != null) Tag("SIM", Orange)
     }
 }
 
@@ -310,23 +309,12 @@ private fun Overview(t: HttpTransaction) {
     }
 }
 
-/** A titled card of key/value rows, so the Overview reads in groups like Chucker's. */
+/** A titled group of key/value rows, so the Overview reads in groups like Chucker's. */
 @Composable
 private fun OverviewGroup(title: String, content: @Composable () -> Unit) {
-    Text(
-        title,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
-    )
-    Column(
-        Modifier
-            .padding(horizontal = 12.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-            .padding(vertical = 4.dp),
-    ) { content() }
+    SectionTitle(title)
+    content()
+    HorizontalDivider(Modifier.padding(start = 16.dp, top = 10.dp))
 }
 
 /**
@@ -353,14 +341,7 @@ private fun Headers(headers: List<Pair<String, String>>) {
     }
     if (!expanded) return
     val nameColor = MaterialTheme.colorScheme.primary
-    Column(
-        Modifier
-            .padding(horizontal = 12.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-            .padding(vertical = 4.dp),
-    ) {
+    Column(Modifier.fillMaxWidth()) {
         headers.forEach { (k, v) ->
             Text(
                 remember(k, v, nameColor) {
@@ -378,7 +359,7 @@ private fun Headers(headers: List<Pair<String, String>>) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { copy(context, k, v) }
-                    .padding(horizontal = 12.dp, vertical = 3.dp),
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
     }
@@ -437,7 +418,7 @@ private fun SectionHeader(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         detail?.let {
             Text(
                 "  $it",
@@ -479,7 +460,7 @@ private fun CodeView(code: CodeText, wrap: Boolean) {
             .bringIntoViewRequester(wholeBox)
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
             .then(sideways),
     ) {
         BasicTextField(

@@ -70,6 +70,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.toMutableStateList
@@ -110,15 +111,19 @@ fun BooksApp(
         stack.add(next)
         track("Opened $next")
     }
-    BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
-    val back = { stack.removeAt(stack.lastIndex); Unit }
+    // Keeps each screen's own state (category, filter, scroll position) while another one is on top of it.
+    val states = rememberSaveableStateHolder()
+    val back = { states.removeState("${stack.lastIndex}:${stack.last()}"); stack.removeAt(stack.lastIndex); Unit }
+    BackHandler(enabled = stack.size > 1, onBack = back)
     val (kind, arg) = route.substringBefore('/') to route.substringAfter('/', "")
-    when (kind) {
-        "book" -> BookScreen(api, arg, back, open)
-        "author" -> AuthorScreen(api, arg, back, open)
-        "series" -> SeriesScreen(api, arg, back, open)
-        "category" -> CategoryScreen(api, arg, pageSize, back, open)
-        else -> HomeScreen(api, menu, pageSize, track, open)
+    states.SaveableStateProvider("${stack.lastIndex}:$route") {
+        when (kind) {
+            "book" -> BookScreen(api, arg, back, open)
+            "author" -> AuthorScreen(api, arg, back, open)
+            "series" -> SeriesScreen(api, arg, back, open)
+            "category" -> CategoryScreen(api, arg, pageSize, back, open)
+            else -> HomeScreen(api, menu, pageSize, track, open)
+        }
     }
 }
 
@@ -222,7 +227,7 @@ private fun RankingList(api: BookApi, category: String, pageSize: () -> Int, que
         is Load.Failed -> ErrorMessage(state.error, onRetry = { ranking.reload(false) }, modifier = modifier)
         is Load.Ok -> {
             val listState = rememberLazyListState()
-            var shown by remember(category) { mutableIntStateOf(pageSize()) }
+            var shown by rememberSaveable(category) { mutableIntStateOf(pageSize()) }
             val matches = remember(state.value, query) {
                 val q = query.trim()
                 if (q.isEmpty()) state.value.books else state.value.books.filter { it.title.contains(q, true) || it.author.contains(q, true) }
@@ -233,7 +238,9 @@ private fun RankingList(api: BookApi, category: String, pageSize: () -> Int, que
                 snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
                     .collect { last -> if (last >= shown - 3 && shown < matches.size) shown += pageSize() }
             }
-            LaunchedEffect(category) { listState.scrollToItem(0) }
+            // Only for a new category: coming back from a book keeps the place in the list.
+            var listed by rememberSaveable { mutableStateOf(category) }
+            LaunchedEffect(category) { if (listed != category) { listState.scrollToItem(0); listed = category } }
             PullToRefreshBox(isRefreshing = ranking.refreshing, onRefresh = { ranking.reload(true) }, modifier = modifier) {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                     item {
@@ -324,7 +331,7 @@ private fun BookScreen(api: BookApi, slug: String, back: () -> Unit, open: (Stri
                     }
                 }
             }
-            if (b.awards.isNotEmpty()) section("Awards") { b.awards.forEach { Line("🏆  $it") } }
+            if (b.awards.isNotEmpty()) section("Awards") { b.awards.forEach { Line(it) } }
             if (b.adaptations.isNotEmpty()) section("Adaptations") { b.adaptations.forEach { Line(it) } }
             if (b.sources.isNotEmpty()) section("Where the ratings come from") {
                 b.sources.forEach { s ->

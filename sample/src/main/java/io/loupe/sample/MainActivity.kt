@@ -28,7 +28,7 @@ class MainActivity : FragmentActivity() {
 
             header("LOGS & TIMELINE")
             button("Log info") { Timber.i("User opened the promo banner") }
-            button("Log warning") { Timber.w("Cache is 92%% full") }
+            button("Log warning") { Timber.w("Cache is 92% full") }
             button("Log error with exception") { Timber.e(IllegalStateException("Cart total is negative"), "Price calculation failed") }
             button("Add a business event to the timeline") { Loupe.event("Added item SKU-1001 to cart") }
 

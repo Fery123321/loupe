@@ -8,7 +8,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import java.io.File
 import java.io.InputStreamReader
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
@@ -48,15 +47,6 @@ internal object Tools {
         return true
     }
 
-    fun nightMode(context: Context): Int {
-        if (Build.VERSION.SDK_INT < 31) return 0
-        return when (context.getSystemService(UiModeManager::class.java).nightMode) {
-            UiModeManager.MODE_NIGHT_NO -> 1
-            UiModeManager.MODE_NIGHT_YES -> 2
-            else -> 0
-        }
-    }
-
     /** Kills the process and starts the app again from its launcher activity. */
     fun restartApp(context: Context) {
         val pm = context.packageManager
@@ -90,7 +80,4 @@ internal object Tools {
     private fun start(context: Context, intent: Intent) = runCatching {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.isSuccess
-
-    @Suppress("unused")
-    private fun touch(f: File) = f
 }
